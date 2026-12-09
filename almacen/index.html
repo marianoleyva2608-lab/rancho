@@ -51,6 +51,7 @@ dialog form{padding:20px;display:grid;gap:12px}dialog h3{margin:0;font:700 22px 
 .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .chip{min-height:40px;border-radius:999px;font-weight:500}.chip.on{background:var(--ter);border-color:var(--ter);color:#fff}
 .chk{display:flex;gap:6px;align-items:center;font-size:15px;color:var(--ink)}.chk input{min-height:auto;width:20px;height:20px}
+[hidden]{display:none!important}
 input.sel,input.selall{min-height:auto;width:22px;height:22px;padding:0;accent-color:var(--ter);cursor:pointer}
 .seg{display:flex;gap:6px;flex-wrap:wrap}.seg label{display:flex;flex-direction:row;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;color:var(--ink);font-size:15px}.seg input{min-height:auto}
 div.kpi{cursor:default}
@@ -73,6 +74,9 @@ footer{color:var(--mut);font-size:13px}
 <label class="chk"><input type="checkbox" id="zeros"> Mostrar en cero</label>
 <button id="qrb">Etiquetas QR</button><button id="selx" hidden>Quitar selección</button><button id="imp">Actualizar desde CONTPAQi</button><button class="pri" id="add">Nuevo producto</button><input type="file" id="xf" accept=".xlsx,.xls" hidden></div>
 <div id="list"></div>
+<h2>Requisiciones</h2>
+<div class="bar"><button class="pri" id="rnew">Nueva requisición</button><div class="seg" id="rfil" role="group" aria-label="Filtrar requisiciones"><button class="chip on" data-r="abiertas">Abiertas</button><button class="chip" data-r="todas">Todas</button></div></div>
+<div id="rlist"></div>
 <h2>Últimos movimientos</h2>
 <ul class="log" id="log"></ul>
 <footer><p>Inventario inicial tomado del reporte «Cantidades en Almacén» de CONTPAQi. Los datos se guardan en línea y los ve cualquiera con acceso a esta página. «Por caducar» = 90 días o menos, solo en productos con fecha capturada.</p></footer>
@@ -89,6 +93,16 @@ footer{color:var(--mut);font-size:13px}
 <label>Cantidad<input name="cant" type="number" min="1" step="1" inputmode="numeric" required></label><label>Fecha<input name="fecha" type="date" required></label></div>
 <label>Nota (animal, corral, proveedor…)<input name="nota"></label><p class="sub" id="fverr"></p>
 <div class="row"><button type="button" data-close>Cancelar</button><button class="pri" type="submit">Registrar</button></div></form></dialog>
+<dialog id="dr" style="width:min(760px,96vw)"><form id="fr"><h3 id="frt">Nueva requisición</h3>
+<div class="seg" role="radiogroup"><label><input type="radio" name="rt" value="compra" checked> Compra (reabastecer)</label><label><input type="radio" name="rt" value="pedido"> Pedido al almacén</label></div>
+<div class="g2"><label id="lral">Almacén que recibe<select name="alm"></select></label><label id="lrpara" hidden>Para (rancho, corral o almacén)<input name="para" list="almdl" placeholder="Ej. JUD o Corral 3"></label>
+<label id="lrprov">Proveedor (opcional)<input name="prov"></label><label>Solicita<input name="sol" required placeholder="Nombre"></label><label>Fecha<input name="fecha" type="date" required></label></div>
+<datalist id="almdl"></datalist><datalist id="prodl"></datalist>
+<div class="g2" style="grid-template-columns:minmax(0,3fr) minmax(0,1fr) auto;align-items:end"><label>Producto<input id="rpq" list="prodl" placeholder="Clave o nombre"></label><label>Cantidad<input id="rpc" type="number" min="1" step="1"></label><button type="button" id="rpadd">Agregar</button></div>
+<p><button type="button" class="sm" id="rlow">Agregar lo que está bajo el mínimo</button></p>
+<div id="rlines"></div>
+<label>Nota<input name="nota"></label><p class="sub" id="frerr"></p>
+<div class="row"><button type="button" data-close>Cancelar</button><button class="pri" type="submit">Guardar requisición</button></div></form></dialog>
 <dialog id="ds"><form method="dialog"><h3>Escanear QR</h3><video id="sv" playsinline muted style="width:100%;border-radius:10px;background:#000;aspect-ratio:4/3;object-fit:cover"></video><p class="sub" id="ss">Apunta la cámara a la etiqueta.</p><div class="row"><button type="button" data-close>Cancelar</button></div></form></dialog>
 <dialog id="di"><form id="fi"><h3>Actualizar existencias</h3><p id="fis"></p>
 <div class="row"><button type="button" data-close>Cancelar</button><button class="pri" type="submit">Aplicar</button></div></form></dialog>
@@ -206,6 +220,65 @@ $('#scan').onclick=async()=>{
    if(r){gotCode(r);return}}}catch(_){}
   setTimeout(tick,150)};
  tick()};
+// --- Requisiciones (compra y pedido al almacén) ---
+let reqs=[],rfil='abiertas',rl=[];
+const RST={pendiente:['Pendiente','t-soon'],aprobada:['Aprobada','t-ok'],recibida:['Recibida','t-none'],surtida:['Surtida','t-none'],cancelada:['Cancelada','t-exp']};
+const rtot=r=>(r.lineas||[]).reduce((a,l)=>a+(+l.cant||0)*(+l.c||0),0);
+function renderReqs(){const el=$('#rlist');if(!el)return;
+ const v=reqs.filter(r=>rfil=='todas'||['pendiente','aprobada'].includes(r.estado));
+ document.querySelectorAll('#rfil [data-r]').forEach(b=>b.classList.toggle('on',b.dataset.r==rfil));
+ if(!v.length){el.innerHTML='<div class="empty">'+(rfil=='todas'?'Aún no hay requisiciones.':'No hay requisiciones abiertas.')+'</div>';return}
+ el.innerHTML=`<table class="stack"><thead><tr><th>Folio</th><th>Tipo</th><th>Fecha</th><th>Almacén</th><th>Productos</th><th style="text-align:right">Costo est.</th><th>Estado</th><th></th></tr></thead><tbody>${v.map(r=>{const st=RST[r.estado]||[r.estado,'t-none'];
+  return `<tr><td><b>${esc(r.folio)}</b></td><td>${r.tipo=='compra'?'Compra':'Pedido'}${r.tipo=='pedido'&&r.para?'<div class="sub">Para '+esc(r.para)+'</div>':''}${r.prov?'<div class="sub">'+esc(r.prov)+'</div>':''}</td><td>${esc(fdate(r.fecha))}<div class="sub">${esc(r.sol||'')}</div></td><td>${esc(r.alm)}</td><td>${(r.lineas||[]).length}</td><td class="n">${money(rtot(r))}</td><td><span class="tag ${st[1]}">${esc(st[0])}</span></td><td><div class="acts">${
+   r.estado=='pendiente'?`<button class="sm" data-ra="aprobar" data-id="${esc(r.id)}">Aprobar</button>`:''}${
+   r.estado=='aprobada'?`<button class="sm pri" data-ra="cerrar" data-id="${esc(r.id)}">${r.tipo=='compra'?'Recibir':'Surtir'}</button>`:''}<button class="sm" data-ra="print" data-id="${esc(r.id)}">Imprimir</button>${
+   ['pendiente','aprobada'].includes(r.estado)?`<button class="sm del" data-ra="cancelar" data-id="${esc(r.id)}">Cancelar</button>`:''}</div></td></tr>`}).join('')}</tbody></table>`}
+$('#rfil').onclick=e=>{const b=e.target.closest('[data-r]');if(b){rfil=b.dataset.r;renderReqs()}};
+function rUi(){const f=$('#fr'),t=f.elements.rt.value;$('#lral').firstChild.textContent=t=='compra'?'Almacén que recibe':'Almacén que surte';$('#lrpara').hidden=t!='pedido';$('#lrprov').hidden=t!='compra';$('#rlow').hidden=t!='compra';rLines()}
+function rLines(){const a=$('#fr').elements.alm.value;
+ $('#rlines').innerHTML=rl.length?`<table><thead><tr><th>Clave</th><th>Producto</th><th style="text-align:right">Existencia en ${esc(a)}</th><th style="text-align:right">Cantidad</th><th></th></tr></thead><tbody>${rl.map((l,j)=>{const it=inv?.items?.[l.k]||{};return `<tr><td class="sub">${esc(l.k)}</td><td>${esc(l.n)}<div class="sub">${esc(l.u)}</div></td><td class="n">${num((it.s||{})[a])}</td><td class="n"><input type="number" data-rc="${j}" value="${l.cant}" min="${frac(l.u)?0:1}" step="${frac(l.u)?'any':1}" style="width:100px;text-align:right"></td><td><button type="button" class="sm del" data-rx="${j}" aria-label="Quitar">✕</button></td></tr>`}).join('')}</tbody></table><p class="sub">${rl.length} productos · costo estimado ${money(rl.reduce((s,l)=>s+l.cant*(+l.c||0),0))}</p>`:'<div class="empty">Agrega productos con el buscador de arriba.</div>'}
+function rAdd(k,c){const i=inv?.items?.[k];if(!i)return false;c=+c;if(!(c>0))return false;if(!frac(i.u))c=Math.ceil(c);const l=rl.find(x=>x.k==k);if(l)l.cant=+(l.cant+c).toFixed(3);else rl.push({k,n:i.n,u:i.u||'',c:+i.c||0,cant:c});return true}
+$('#rnew').onclick=()=>{if(!inv)return note('Primero carga el inventario.');const f=$('#fr'),al=almList();f.reset();rl=[];
+ f.elements.alm.innerHTML=al.map(a=>`<option>${esc(a)}</option>`).join('');f.elements.alm.value=alm||al[0];f.elements.fecha.value=ymd(today());
+ $('#almdl').innerHTML=al.map(a=>`<option value="${esc(a)}">`).join('');
+ $('#prodl').innerHTML=items().sort((a,b)=>String(a.n).localeCompare(String(b.n),'es')).map(i=>`<option value="${esc(i.k+' · '+i.n)}">`).join('');
+ $('#frerr').textContent='';rUi();$('#dr').showModal()};
+$('#fr').addEventListener('change',e=>{if(e.target.name=='rt'||e.target.name=='alm')rUi();const j=e.target.dataset.rc;if(j!=null){const v=+e.target.value;if(v>0)rl[j].cant=frac(rl[j].u)?v:Math.ceil(v);rLines()}});
+$('#rpq').addEventListener('change',()=>{const i=inv?.items?.[$('#rpq').value.split('·')[0].trim().toUpperCase()];const q=$('#rpc');q.min=i&&frac(i.u)?'0':'1';q.step=i&&frac(i.u)?'any':'1';if(!q.value)q.value=1;q.focus()});
+$('#rpadd').onclick=()=>{const k=$('#rpq').value.split('·')[0].trim().toUpperCase();if(!inv?.items?.[k]){$('#frerr').textContent='Elige un producto de la lista.';return}
+ if(!rAdd(k,$('#rpc').value||1)){$('#frerr').textContent='La cantidad debe ser mayor que cero.';return}$('#frerr').textContent='';$('#rpq').value='';$('#rpc').value='';rLines();$('#rpq').focus()};
+$('#rpq').addEventListener('keydown',e=>{if(e.key=='Enter'){e.preventDefault();$('#rpadd').click()}});$('#rpc').addEventListener('keydown',e=>{if(e.key=='Enter'){e.preventDefault();$('#rpadd').click()}});
+$('#rlines').onclick=e=>{const b=e.target.closest('[data-rx]');if(b){rl.splice(+b.dataset.rx,1);rLines()}};
+$('#rlow').onclick=()=>{const a=$('#fr').elements.alm.value;let n=0;for(const i of items()){const m=+i.m||0,h=+(i.s||{})[a]||0;if(m>0&&(i.s||{})[a]!==undefined&&h<m&&!rl.some(l=>l.k==i.k)){rAdd(i.k,m-h);n++}}
+ $('#frerr').textContent=n?'':'Ningún producto de '+a+' está bajo su mínimo (solo cuentan los que tienen mínimo capturado).';rLines()};
+$('#fr').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,t=f.elements.rt.value;
+ if(!rl.length){$('#frerr').textContent='Agrega al menos un producto.';return}
+ if(t=='pedido'&&!f.elements.para.value.trim()){$('#frerr').textContent='Escribe para quién es el pedido.';return}
+ const pre=t=='compra'?'RC-':'RP-',nx=1+Math.max(0,...reqs.filter(r=>String(r.folio).startsWith(pre)).map(r=>+String(r.folio).slice(3)||0));
+ const d={folio:pre+String(nx).padStart(4,'0'),tipo:t,alm:f.elements.alm.value,para:t=='pedido'?f.elements.para.value.trim():'',prov:t=='compra'?f.elements.prov.value.trim():'',sol:f.elements.sol.value.trim(),fecha:f.elements.fecha.value,nota:f.elements.nota.value.trim(),lineas:rl.map(l=>({...l})),estado:'pendiente',ts:Date.now()};
+ try{await db.collection('reqs').add(d);$('#dr').close();rfil='abiertas';note('')}catch(x){$('#frerr').textContent='No se pudo guardar: '+x.message}});
+async function rSet(r,p){await db.collection('reqs').doc(r.id).update(p)}
+async function rClose(r){const s0=inv?.items||{},a=r.alm,isC=r.tipo=='compra',to=!isC&&almList().includes(r.para)&&r.para!=a?r.para:'';
+ const up={},falta=[];for(const l of r.lineas){const s={...(s0[l.k]?.s||{}),...(up[l.k]?.s||{})},h=+s[a]||0;
+  if(!isC&&h<l.cant){falta.push(l.k+' '+l.n+' (hay '+num(h)+', piden '+num(l.cant)+')');continue}
+  s[a]=+(isC?h+l.cant:h-l.cant).toFixed(3);if(to)s[to]=+((+s[to]||0)+l.cant).toFixed(3);up[l.k]={s}}
+ if(falta.length)return note('No se puede surtir '+r.folio+', falta existencia en '+a+': '+falta.join('; ')+'.');
+ if(!confirmReq(r))return;
+ try{await ref().update({items:up});const f=ymd(today());
+  for(const l of r.lineas)await db.collection('movs').add({k:l.k,nombre:l.n,tipo:isC?'entrada':to?'traspaso':'salida',a,b:to,cant:l.cant,fecha:f,nota:'Requisición '+r.folio+(r.para&&!to?' · '+r.para:'')+(r.prov?' · '+r.prov:''),ts:Date.now()});
+  await rSet(r,{estado:isC?'recibida':'surtida',cerrada:f});note('')}catch(x){note('No se pudo cerrar la requisición: '+x.message)}}
+let rConfirm=null;function confirmReq(r){if(rConfirm===r.id){rConfirm=null;return true}rConfirm=r.id;note((r.tipo=='compra'?'Se sumarán a ':'Se descontarán de ')+r.alm+(r.lineas.length==1?' el producto de ':' los '+r.lineas.length+' productos de ')+r.folio+'. Dale otra vez a «'+(r.tipo=='compra'?'Recibir':'Surtir')+'» para confirmar.');return false}
+async function rPrint(r){if(!dl)return note('Esta vista no permite descargar archivos. Abre la página en el navegador de tu computadora.');
+ const logo=await fetch('logo.png').then(x=>x.blob()).then(b=>new Promise(ok=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.readAsDataURL(b)})).catch(()=>'');
+ const rows=r.lineas.map((l,j)=>`<tr><td>${j+1}</td><td>${esc(l.k)}</td><td>${esc(l.n)}</td><td>${esc(l.u)}</td><td class="n">${num(l.cant)}</td>${r.tipo=='compra'?`<td class="n">${money(l.c)}</td><td class="n">${money(l.c*l.cant)}</td>`:'<td></td>'}</tr>`).join('');
+ const html=`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${esc(r.folio)}</title><style>body{font:13px Arial,sans-serif;margin:12mm;color:#222}header{display:flex;gap:14px;align-items:center;border-bottom:3px solid #b5652f;padding-bottom:8px}header img{height:70px}h1{margin:0;font-size:20px}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #bbb;padding:5px;text-align:left}th{background:#f6e8dd}.n{text-align:right}.meta{display:grid;grid-template-columns:1fr 1fr;gap:4px 20px;margin-top:10px}.f{display:grid;grid-template-columns:repeat(3,1fr);gap:30px;margin-top:60px;text-align:center}.f div{border-top:1px solid #222;padding-top:4px}button{font-size:16px;padding:8px 16px;margin-bottom:6mm}@media print{button{display:none}}</style></head><body><button onclick="print()">Imprimir</button>
+<header>${logo?`<img src="${logo}" alt="">`:''}<div><h1>Requisición de ${r.tipo=='compra'?'compra':'material al almacén'} ${esc(r.folio)}</h1><div>Agropecuaria El Tepetatillo S.A. de C.V.</div></div></header>
+<div class="meta"><div><b>Fecha:</b> ${esc(fdate(r.fecha))}</div><div><b>Estado:</b> ${esc((RST[r.estado]||[r.estado])[0])}</div><div><b>${r.tipo=='compra'?'Almacén que recibe':'Almacén que surte'}:</b> ${esc(r.alm)}</div><div>${r.tipo=='compra'?`<b>Proveedor:</b> ${esc(r.prov||'—')}`:`<b>Para:</b> ${esc(r.para)}`}</div><div><b>Solicita:</b> ${esc(r.sol)}</div><div>${r.nota?`<b>Nota:</b> ${esc(r.nota)}`:''}</div></div>
+<table><thead><tr><th>#</th><th>Clave</th><th>Producto</th><th>Unidad</th><th class="n">Cantidad</th>${r.tipo=='compra'?'<th class="n">Costo unit.</th><th class="n">Importe</th>':'<th>Surtido</th>'}</tr></thead><tbody>${rows}</tbody>${r.tipo=='compra'?`<tfoot><tr><th colspan="6" class="n">Total estimado</th><th class="n">${money(rtot(r))}</th></tr></tfoot>`:''}</table>
+<div class="f"><div>Solicita<br>${esc(r.sol)}</div><div>Autoriza</div><div>${r.tipo=='compra'?'Recibe en almacén':'Entrega / Recibe'}</div></div></body></html>`;
+ try{await dl.save({filename:r.folio+'.html',data:html});note('')}catch(x){if(x.code!='declined')note('No se pudo descargar: '+(x.message||x.code))}}
+$('#rlist').onclick=async e=>{const b=e.target.closest('[data-ra]');if(!b)return;const r=reqs.find(x=>x.id==b.dataset.id);if(!r)return;const a=b.dataset.ra;
+ try{if(a=='aprobar')await rSet(r,{estado:'aprobada'});else if(a=='cancelar')await rSet(r,{estado:'cancelada'});else if(a=='cerrar')await rClose(r);else if(a=='print')await rPrint(r)}catch(x){note('No se pudo: '+x.message)}};
 function fromHash(){const k=decodeURIComponent(location.hash.slice(1)).toUpperCase();if(!k||k==seenHash||!inv)return;const i=items().find(x=>x.k==k);if(!i)return;seenHash=k;$('#q').value=k;render();openMv(i)}
 addEventListener('hashchange',()=>{seenHash='';fromHash()});
 render();
@@ -213,6 +286,7 @@ render();
 (async()=>{db=await claude.use('db').catch(()=>null);if(!db){note('No se pudo conectar con el almacén. Revisa tu conexión y recarga la página.');render();return}
  const t=setTimeout(()=>note('El almacén tarda en responder; los datos podrían no estar al día.'),1e4);
  ref().onSnapshot(s=>{inv=s.exists?s.data():null;if(!s.metadata.fromCache){clearTimeout(t);note('')}render();fromHash()},x=>{clearTimeout(t);note('Error al leer el almacén: '+x.message)});
+ db.collection('reqs').orderBy('ts','desc').limit(200).onSnapshot(s=>{reqs=s.docs.map(d=>({...d.data(),id:d.id}));renderReqs()},x=>{$('#rlist').innerHTML='<div class="empty">No se pudieron leer las requisiciones: '+esc(x.message)+'</div>'});
  db.collection('movs').orderBy('ts','desc').limit(30).onSnapshot(s=>{movs=s.docs.map(d=>d.data());render()},()=>{});
 })();
 }</script></body></html>

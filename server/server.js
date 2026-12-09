@@ -1,7 +1,7 @@
 // Servidor del almacén de medicinas: sirve la página y una API pequeña para guardar los datos.
 // Con DATABASE_URL usa Postgres; sin ella guarda en un archivo JSON dentro de DATA_DIR.
 // Con APP_PASSWORD pide usuario y contraseña (cualquier usuario, esa contraseña).
-const http = require('http'), fs = require('fs'), path = require('path');
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const PORT = +process.env.PORT || 80;
 const WEB = path.resolve(__dirname, '..', 'almacen');
 const DATA_DIR = process.env.DATA_DIR || '/data';
@@ -20,6 +20,7 @@ function fileStore() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const f = path.join(DATA_DIR, 'almacen.json');
   let st = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { inv: null, movs: [] };
+  st.reqs = st.reqs || {};
   const save = () => { fs.writeFileSync(f + '.tmp', JSON.stringify(st)); fs.renameSync(f + '.tmp', f); };
   return {
     name: 'archivo ' + f,
@@ -28,6 +29,9 @@ function fileStore() {
     async updateInv(p) { st.inv = merge(st.inv, p); save(); },
     async addMov(m) { st.movs.push(m); save(); },
     async listMovs(n) { return st.movs.slice().sort((a, b) => b.ts - a.ts).slice(0, n); },
+    async addReq(id, d) { st.reqs[id] = d; save(); },
+    async updateReq(id, p) { if (!st.reqs[id]) return false; st.reqs[id] = merge(st.reqs[id], p); save(); return true; },
+    async listReqs(n) { return Object.entries(st.reqs).map(([id, d]) => ({ id, data: d })).sort((a, b) => (b.data.ts || 0) - (a.data.ts || 0)).slice(0, n); },
   };
 }
 
@@ -36,7 +40,8 @@ async function pgStore() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSL ? { rejectUnauthorized: false } : undefined });
   await pool.query(`CREATE TABLE IF NOT EXISTS docs (id text PRIMARY KEY, data jsonb NOT NULL);
     CREATE TABLE IF NOT EXISTS movs (id bigserial PRIMARY KEY, ts bigint NOT NULL, data jsonb NOT NULL);
-    CREATE INDEX IF NOT EXISTS movs_ts ON movs (ts DESC);`);
+    CREATE INDEX IF NOT EXISTS movs_ts ON movs (ts DESC);
+    CREATE TABLE IF NOT EXISTS reqs (id text PRIMARY KEY, ts bigint NOT NULL, data jsonb NOT NULL);`);
   return {
     name: 'Postgres',
     async getInv() { const r = await pool.query("SELECT data FROM docs WHERE id='inv'"); return r.rows[0] ? r.rows[0].data : null; },
@@ -53,6 +58,18 @@ async function pgStore() {
     },
     async addMov(m) { await pool.query('INSERT INTO movs (ts,data) VALUES ($1,$2)', [m.ts || Date.now(), m]); },
     async listMovs(n) { return (await pool.query('SELECT data FROM movs ORDER BY ts DESC LIMIT $1', [n])).rows.map(r => r.data); },
+    async addReq(id, d) { await pool.query('INSERT INTO reqs (id,ts,data) VALUES ($1,$2,$3)', [id, d.ts || Date.now(), d]); },
+    async updateReq(id, p) {
+      const c = await pool.connect();
+      try {
+        await c.query('BEGIN');
+        const r = await c.query('SELECT data FROM reqs WHERE id=$1 FOR UPDATE', [id]);
+        if (!r.rows[0]) { await c.query('ROLLBACK'); return false; }
+        await c.query('UPDATE reqs SET data=$2 WHERE id=$1', [id, merge(r.rows[0].data, p)]);
+        await c.query('COMMIT'); return true;
+      } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
+    },
+    async listReqs(n) { return (await pool.query('SELECT id, data FROM reqs ORDER BY ts DESC LIMIT $1', [n])).rows; },
   };
 }
 
@@ -94,6 +111,12 @@ function authed(req) {
         if (req.method === 'GET') return send(res, 200, { data: await db.listMovs(Math.min(+u.searchParams.get('limit') || 30, 500)) });
         if (req.method === 'POST') { await db.addMov(await readBody(req)); return send(res, 200, { ok: true }); }
       }
+      if (u.pathname === '/api/reqs') {
+        if (req.method === 'GET') return send(res, 200, { data: await db.listReqs(Math.min(+u.searchParams.get('limit') || 200, 2000)) });
+        if (req.method === 'POST') { const id = crypto.randomUUID(); await db.addReq(id, await readBody(req)); return send(res, 200, { id }); }
+      }
+      const rm = /^\/api\/reqs\/([\w-]+)$/.exec(u.pathname);
+      if (rm && req.method === 'PATCH') return (await db.updateReq(rm[1], await readBody(req))) ? send(res, 200, { ok: true }) : send(res, 404, { error: 'no existe' });
       if (u.pathname.startsWith('/api/')) return send(res, 404, { error: 'no existe' });
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'método no permitido' });
       const f = path.join(WEB, path.normalize(decodeURIComponent(u.pathname)).replace(/^(\.\.[\/\\])+/, ''));

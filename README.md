@@ -18,7 +18,7 @@ La versión en línea de Claude es https://claude.ai/artifact/2T85cikg1jTPRDG79y
 
 ## server/
 
-Servidor en Node que sirve la página y una API (`/api/inv`, `/api/movs`). La primera vez carga los 531 productos de `seed.json`.
+Servidor en Node que sirve la página y una API (`/api/inv`, `/api/movs`, `/api/reqs` para requisiciones). La primera vez carga los 531 productos de `seed.json`.
 
 Variables de entorno:
 - `DATABASE_URL`: conexión a Postgres. Sin ella guarda en el archivo `/data/almacen.json`.

@@ -26,7 +26,14 @@ if (!window.claude) (() => {
     add: async d => { await call('POST', 'api/movs', d); refresh(); },
     onSnapshot: (cb, err) => watch(() => call('GET', 'api/movs?limit=' + (n || 30)), r => cb({ docs: r.data.map(d => ({ data: () => d })) }), err),
   });
-  const db = { doc: () => inv, collection: () => movs(30) };
+  const reqs = n => ({
+    limit: m => reqs(m),
+    orderBy: () => reqs(n),
+    add: async d => { const r = await call('POST', 'api/reqs', d); refresh(); return { id: r.id }; },
+    doc: id => ({ update: async d => { await call('PATCH', 'api/reqs/' + encodeURIComponent(id), d); refresh(); } }),
+    onSnapshot: (cb, err) => watch(() => call('GET', 'api/reqs?limit=' + (n || 200)), r => cb({ docs: r.data.map(x => ({ id: x.id, data: () => x.data })) }), err),
+  });
+  const db = { doc: () => inv, collection: name => name === 'reqs' ? reqs(200) : movs(30) };
   const downloads = {
     save: async ({ filename, data }) => {
       const a = document.createElement('a');
