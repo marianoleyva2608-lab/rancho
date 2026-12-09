@@ -86,7 +86,7 @@ footer{color:var(--mut);font-size:13px}
 <dialog id="dv"><form id="fv"><h3 id="fvt">Movimiento</h3><p class="sub" id="fvs"></p>
 <div class="seg" role="radiogroup"><label><input type="radio" name="tipo" value="entrada" checked> Entrada</label><label><input type="radio" name="tipo" value="salida"> Salida</label><label><input type="radio" name="tipo" value="traspaso"> Traspaso</label></div>
 <div class="g2"><label id="la">Almacén<select name="a"></select></label><label id="lb" hidden>Hacia almacén<select name="b"></select></label>
-<label>Cantidad<input name="cant" type="number" min="0.001" step="any" required></label><label>Fecha<input name="fecha" type="date" required></label></div>
+<label>Cantidad<input name="cant" type="number" min="1" step="1" inputmode="numeric" required></label><label>Fecha<input name="fecha" type="date" required></label></div>
 <label>Nota (animal, corral, proveedor…)<input name="nota"></label><p class="sub" id="fverr"></p>
 <div class="row"><button type="button" data-close>Cancelar</button><button class="pri" type="submit">Registrar</button></div></form></dialog>
 <dialog id="ds"><form method="dialog"><h3>Escanear QR</h3><video id="sv" playsinline muted style="width:100%;border-radius:10px;background:#000;aspect-ratio:4/3;object-fit:cover"></video><p class="sub" id="ss">Apunta la cámara a la etiqueta.</p><div class="row"><button type="button" data-close>Cancelar</button></div></form></dialog>
@@ -150,12 +150,14 @@ $('#fm').addEventListener('submit',async e=>{e.preventDefault();const f=e.target
  const o={n:f.elements.n.value.trim(),u:f.elements.u.value.trim().toUpperCase(),c:+f.elements.c.value||0,m:+f.elements.m.value||0,l:f.elements.l.value.trim(),cad:f.elements.cad.value};
  if(!cur)o.s={[alm||almList()[0]||'TEP']:0};
  try{await ref().update({items:{[k]:o}});$('#dm').close()}catch(x){note('No se pudo guardar: '+x.message)}});
-function openMv(i){cur=i;const f=$('#fv'),al=almList(),opts=al.map(a=>`<option>${esc(a)}</option>`).join('');f.reset();f.elements.a.innerHTML=opts;f.elements.b.innerHTML=opts;f.elements.a.value=alm||Object.keys(i.s||{}).find(a=>+i.s[a]>0)||al[0];f.elements.b.value=al.find(a=>a!=f.elements.a.value)||'';
+const frac=u=>/^(LITRO|KILO|MILILITRO|METRO|GRAMO)/.test(String(u||'').toUpperCase().trim());
+function openMv(i){cur=i;const f=$('#fv'),al=almList(),opts=al.map(a=>`<option>${esc(a)}</option>`).join('');f.reset();{const q=f.elements.cant,fr=frac(i.u);q.min=fr?'0':'1';q.step=fr?'any':'1';q.inputMode=fr?'decimal':'numeric';q.title=fr?'Puedes usar decimales, por ejemplo 0.5':'Solo números enteros'}f.elements.a.innerHTML=opts;f.elements.b.innerHTML=opts;f.elements.a.value=alm||Object.keys(i.s||{}).find(a=>+i.s[a]>0)||al[0];f.elements.b.value=al.find(a=>a!=f.elements.a.value)||'';
  f.elements.fecha.value=ymd(today());$('#fvt').textContent=i.n;$('#fverr').textContent='';mvUi();$('#dv').showModal()}
 function mvUi(){const f=$('#fv'),t=f.elements.tipo.value;$('#lb').hidden=t!='traspaso';$('#la').firstChild.textContent=t=='traspaso'?'Desde almacén':'Almacén';
  const s=cur.s||{};$('#fvs').textContent='Existencia en '+f.elements.a.value+': '+num(s[f.elements.a.value])+' '+(cur.u||'')}
 $('#fv').addEventListener('change',mvUi);
 $('#fv').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,t=f.elements.tipo.value,a=f.elements.a.value,b=f.elements.b.value,c=+f.elements.cant.value,s=cur.s||{};
+ if(!(c>0)){$('#fverr').textContent='La cantidad debe ser mayor que cero.';return}
  const ha=+s[a]||0;if(t!='entrada'&&c>ha){$('#fverr').textContent='No hay suficiente existencia en '+a+'.';return}
  if(t=='traspaso'&&a==b){$('#fverr').textContent='Elige un almacén distinto.';return}
  const up={[a]:+(t=='entrada'?ha+c:ha-c).toFixed(3)};if(t=='traspaso')up[b]=+((+s[b]||0)+c).toFixed(3);
