@@ -9,7 +9,7 @@ Almacén de medicinas (inventario por almacén TEP, JUD, JMA, PAL y LUZ, entrada
 - `index.html`: la página.
 - `seed.json`: inventario inicial tomado del reporte de CONTPAQi «Cantidades en Almacén».
 - `qrcode.js`: generador de códigos QR.
-- `jsQR.js`: lector de QR para el botón «Escanear QR» (jsQR 1.4.0, licencia Apache 2.0) cuando el navegador no trae lector propio.
+- `zxing.min.js`: lector de QR y códigos de barras (ZXing 0.21.3, licencia Apache 2.0) cuando el navegador no trae lector propio.
 - `logo.png`: logo de la empresa.
 
 - `api.js`: fuera de Claude, conecta la página con el servidor propio.

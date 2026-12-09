@@ -70,7 +70,7 @@ footer{color:var(--mut);font-size:13px}
 <button class="kpi r" data-f="low"><b id="k-low">0</b><span>Bajo el mínimo</span></button>
 <button class="kpi a" data-f="soon"><b id="k-soon">0</b><span>Caducados o por caducar</span></button>
 </div>
-<div class="bar"><input id="q" type="search" placeholder="Buscar por nombre o clave…" aria-label="Buscar"><button id="scan" title="Escanear código QR">📷 Escanear QR</button>
+<div class="bar"><input id="q" type="search" placeholder="Buscar por nombre o clave…" aria-label="Buscar"><button id="scan" title="Escanear código QR o de barras">📷 Escanear código</button>
 <label class="chk"><input type="checkbox" id="zeros"> Mostrar en cero</label>
 <button id="qrb">Etiquetas QR</button><button id="selx" hidden>Quitar selección</button><button id="imp">Actualizar desde CONTPAQi</button><button class="pri" id="add">Nuevo producto</button><input type="file" id="xf" accept=".xlsx,.xls" hidden></div>
 <div id="list"></div>
@@ -103,7 +103,8 @@ footer{color:var(--mut);font-size:13px}
 <div id="rlines"></div>
 <label>Nota<input name="nota"></label><p class="sub" id="frerr"></p>
 <div class="row"><button type="button" data-close>Cancelar</button><button class="pri" type="submit">Guardar requisición</button></div></form></dialog>
-<dialog id="ds"><form method="dialog"><h3>Escanear QR</h3><video id="sv" playsinline muted style="width:100%;border-radius:10px;background:#000;aspect-ratio:4/3;object-fit:cover"></video><p class="sub" id="ss">Apunta la cámara a la etiqueta.</p><div class="row"><button type="button" data-close>Cancelar</button></div></form></dialog>
+<dialog id="dcb"><form id="fcb"><h3>Código de barras nuevo</h3><p>El código <b id="cbv"></b> todavía no está ligado a ningún producto. ¿De cuál producto es? La próxima vez que lo escanees se abrirá solo.</p><label>Producto<input name="p" list="cbdl" placeholder="Clave o nombre" required></label><datalist id="cbdl"></datalist><p class="sub" id="cberr"></p><div class="row"><button type="button" data-close>Cancelar</button><button class="pri" type="submit">Ligar código</button></div></form></dialog>
+<dialog id="ds"><form method="dialog"><h3>Escanear código</h3><video id="sv" playsinline muted style="width:100%;border-radius:10px;background:#000;aspect-ratio:4/3;object-fit:cover"></video><p class="sub" id="ss">Apunta la cámara al QR o al código de barras de la caja.</p><div class="row"><button type="button" data-close>Cancelar</button></div></form></dialog>
 <dialog id="di"><form id="fi"><h3>Actualizar existencias</h3><p id="fis"></p>
 <div class="row"><button type="button" data-close>Cancelar</button><button class="pri" type="submit">Aplicar</button></div></form></dialog>
 <script src="api.js"></script>
@@ -134,7 +135,7 @@ function render(){
  $('#k-low').textContent=vis.filter(low).length;$('#k-soon').textContent=vis.filter(i=>['exp','soon'].includes(cadSt(i))&&qty(i)>0).length;
  document.querySelectorAll('.kpi[data-f]').forEach(b=>b.classList.toggle('on',b.dataset.f==filt));
  const q=$('#q').value.trim().toLowerCase(),z=$('#zeros').checked;
- let r=vis.filter(i=>(!q||(i.k+' '+i.n).toLowerCase().includes(q))&&(filt=='low'?low(i):filt=='soon'?['exp','soon'].includes(cadSt(i))&&qty(i)>0:(z||q||qty(i)>0)));
+ let r=vis.filter(i=>(!q||(i.k+' '+i.n).toLowerCase().includes(q)||(i.cbs&&i.cbs[q]))&&(filt=='low'?low(i):filt=='soon'?['exp','soon'].includes(cadSt(i))&&qty(i)>0:(z||q||qty(i)>0)));
  r.sort((a,b)=>String(a.n).localeCompare(String(b.n),'es'));lastR=r;
  if(!inv){$('#list').innerHTML=db?`<div class="empty"><p>El almacén está vacío.</p><button class="pri" id="seed">Cargar inventario de CONTPAQi del 1 dic 2026</button></div>`:'<div class="empty">Sin conexión con el almacén.</div>';}
  else if(!r.length)$('#list').innerHTML='<div class="empty">Ningún producto coincide.</div>';
@@ -198,25 +199,29 @@ $('#qrb').onclick=async()=>{const pick=sel.size?items().filter(i=>sel.has(i.k)).
  catch(x){if(x.code!='declined')note('No se pudieron generar las etiquetas: '+(x.message||x.code))}};
 // --- Escanear QR con la cámara ---
 let scanStream=null,scanOn=false;
-const loadJsQR=()=>window.jsQR?Promise.resolve():new Promise((ok,ko)=>{const s=document.createElement('script');s.src='jsQR.js';s.onload=ok;s.onerror=()=>ko(new Error('no cargó el lector de QR'));document.head.append(s)});
+const loadZX=()=>window.ZXing?Promise.resolve():new Promise((ok,ko)=>{const s=document.createElement('script');s.src='zxing.min.js';s.onload=ok;s.onerror=()=>ko(new Error('no cargó el lector de códigos'));document.head.append(s)});
+const FMTS=['qr_code','ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf'];
 function stopScan(){scanOn=false;if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null}$('#sv').srcObject=null}
 $('#ds').addEventListener('close',stopScan);
-function gotCode(txt){const raw=String(txt||'').trim(),k=decodeURIComponent(raw.includes('#')?raw.slice(raw.lastIndexOf('#')+1):raw).trim().toUpperCase();
+function byBarcode(c){return items().find(i=>i.cbs&&i.cbs[c])}
+function gotCode(txt){const raw0=String(txt||'').trim();
+ if(/^\d{6,14}$/.test(raw0)||(inv&&byBarcode(raw0))){$('#ds').close();const i=inv&&byBarcode(raw0);if(i){seenHash=i.k;$('#q').value=i.k;page=60;render();openMv(i)}else linkCode(raw0);return}
+ const raw=raw0,k=decodeURIComponent(raw.includes('#')?raw.slice(raw.lastIndexOf('#')+1):raw).trim().toUpperCase();
  $('#ds').close();const i=inv&&items().find(x=>x.k==k);$('#q').value=i?k:raw;page=60;render();
  if(i){seenHash=k;openMv(i)}else note('No encontré ningún producto con la clave «'+(k||raw)+'».')}
 $('#scan').onclick=async()=>{
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return note('Este navegador no deja usar la cámara. Abre la página con https en Chrome o Safari.');
- $('#ss').textContent='Apunta la cámara a la etiqueta.';$('#ds').showModal();
+ $('#ss').textContent='Apunta la cámara al QR o al código de barras de la caja.';$('#ds').showModal();
  try{scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false})}
  catch(x){$('#ss').textContent='No se pudo abrir la cámara: '+(x.name=='NotAllowedError'?'da permiso de cámara al navegador.':x.message);return}
  const v=$('#sv');v.srcObject=scanStream;await v.play().catch(()=>{});scanOn=true;
- let det=null;if('BarcodeDetector' in window){try{det=new BarcodeDetector({formats:['qr_code']})}catch(_){}}
- if(!det){try{await loadJsQR()}catch(x){$('#ss').textContent=x.message;return}}
+ let det=null,zx=null;if('BarcodeDetector' in window){try{const sup=await BarcodeDetector.getSupportedFormats();const f=FMTS.filter(x=>sup.includes(x));if(f.length>1)det=new BarcodeDetector({formats:f})}catch(_){}}
+ if(!det){try{await loadZX();const h=new Map();h.set(ZXing.DecodeHintType.TRY_HARDER,true);zx=new ZXing.MultiFormatReader();zx.setHints(h)}catch(x){$('#ss').textContent=x.message;return}}
  const c=document.createElement('canvas'),cx=c.getContext('2d',{willReadFrequently:true});
  const tick=async()=>{if(!scanOn)return;
   try{if(v.readyState>=2){let r=null;
    if(det){const f=await det.detect(v);r=f[0]&&f[0].rawValue}
-   else{const w=Math.min(v.videoWidth,640),h=Math.round(v.videoHeight*w/v.videoWidth);c.width=w;c.height=h;cx.drawImage(v,0,0,w,h);const q=jsQR(cx.getImageData(0,0,w,h).data,w,h,{inversionAttempts:'dontInvert'});r=q&&q.data}
+   else{const w=Math.min(v.videoWidth,960),h=Math.round(v.videoHeight*w/v.videoWidth);c.width=w;c.height=h;cx.drawImage(v,0,0,w,h);try{r=zx.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)))).getText()}catch(_){r=null}}
    if(r){gotCode(r);return}}}catch(_){}
   setTimeout(tick,150)};
  tick()};
@@ -279,6 +284,11 @@ async function rPrint(r){if(!dl)return note('Esta vista no permite descargar arc
  try{await dl.save({filename:r.folio+'.html',data:html});note('')}catch(x){if(x.code!='declined')note('No se pudo descargar: '+(x.message||x.code))}}
 $('#rlist').onclick=async e=>{const b=e.target.closest('[data-ra]');if(!b)return;const r=reqs.find(x=>x.id==b.dataset.id);if(!r)return;const a=b.dataset.ra;
  try{if(a=='aprobar')await rSet(r,{estado:'aprobada'});else if(a=='cancelar')await rSet(r,{estado:'cancelada'});else if(a=='cerrar')await rClose(r);else if(a=='print')await rPrint(r)}catch(x){note('No se pudo: '+x.message)}};
+function linkCode(c){if(!inv)return note('Primero carga el inventario.');const f=$('#fcb');f.reset();$('#cbv').textContent=c;f.dataset.code=c;
+ $('#cbdl').innerHTML=items().sort((a,b)=>String(a.n).localeCompare(String(b.n),'es')).map(i=>`<option value="${esc(i.k+' · '+i.n)}">`).join('');$('#cberr').textContent='';$('#dcb').showModal();setTimeout(()=>f.elements.p.focus(),50)}
+$('#fcb').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,c=f.dataset.code,k=f.elements.p.value.split('·')[0].trim().toUpperCase(),i=inv?.items?.[k];
+ if(!i){$('#cberr').textContent='Elige un producto de la lista.';return}
+ try{await ref().update({items:{[k]:{cbs:{[c]:1}}}});$('#dcb').close();note('Código '+c+' ligado a '+i.n+'.');const it=items().find(x=>x.k==k)||{k,...i,cbs:{...(i.cbs||{}),[c]:1}};$('#q').value=k;render();openMv(it)}catch(x){$('#cberr').textContent='No se pudo guardar: '+x.message}});
 function fromHash(){const k=decodeURIComponent(location.hash.slice(1)).toUpperCase();if(!k||k==seenHash||!inv)return;const i=items().find(x=>x.k==k);if(!i)return;seenHash=k;$('#q').value=k;render();openMv(i)}
 addEventListener('hashchange',()=>{seenHash='';fromHash()});
 render();
