@@ -11,8 +11,22 @@ Almacén de medicinas (inventario por almacén TEP, JUD, JMA, PAL y LUZ, entrada
 - `qrcode.js`: generador de códigos QR.
 - `logo.png`: logo de la empresa.
 
-La versión en línea es https://claude.ai/artifact/2T85cikg1jTPRDG79yWYn1. La página guarda los datos con la base de datos de las páginas de Claude (`db`), así que abierta fuera de Claude se ve pero no guarda movimientos.
+- `api.js`: fuera de Claude, conecta la página con el servidor propio.
 
-## Despliegue
+La versión en línea de Claude es https://claude.ai/artifact/2T85cikg1jTPRDG79yWYn1.
 
-El `Dockerfile` de la raíz sirve `almacen/` con nginx en el puerto 80. En EasyPanel: fuente GitHub, rama `main`, ruta `/`, compilación con Dockerfile y puerto 80 en Dominios.
+## server/
+
+Servidor en Node que sirve la página y una API (`/api/inv`, `/api/movs`). La primera vez carga los 531 productos de `seed.json`.
+
+Variables de entorno:
+- `DATABASE_URL`: conexión a Postgres. Sin ella guarda en el archivo `/data/almacen.json`.
+- `APP_PASSWORD`: si se pone, el navegador pide contraseña (el usuario puede ser cualquiera).
+- `PORT`: puerto, 80 por omisión.
+
+## Despliegue en EasyPanel
+
+1. Crear un servicio Postgres y copiar su «Internal Connection URL».
+2. En la app `rancho`: fuente GitHub, rama `main`, ruta `/`, compilación con Dockerfile.
+3. En Entorno: `DATABASE_URL=<esa URL>` y `APP_PASSWORD=<contraseña>`.
+4. Implementar. En Dominios, puerto 80.

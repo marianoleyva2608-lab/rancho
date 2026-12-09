@@ -90,6 +90,7 @@ footer{color:var(--mut);font-size:13px}
 <div class="row"><button type="button" data-close>Cancelar</button><button class="pri" type="submit">Registrar</button></div></form></dialog>
 <dialog id="di"><form id="fi"><h3>Actualizar existencias</h3><p id="fis"></p>
 <div class="row"><button type="button" data-close>Cancelar</button><button class="pri" type="submit">Aplicar</button></div></form></dialog>
+<script src="api.js"></script>
 <script>{
 const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 let lastR=[],dl=null,seenHash='',inv=null,movs=[],alm='',filt='all',db=null,cur=null,page=60,pend=null;
@@ -166,7 +167,7 @@ $('#fi').addEventListener('submit',async e=>{e.preventDefault();const items={};f
  const m=/(\d{1,2})-(\w{3})-(\d{4})/.exec(pend.fecha),mm={ene:1,feb:2,mar:3,abr:4,may:5,jun:6,jul:7,ago:8,sep:9,oct:10,nov:11,dic:12};
  const up={items};if(m&&mm[m[2].toLowerCase()])up.fecha=m[3]+'-'+String(mm[m[2].toLowerCase()]).padStart(2,'0')+'-'+m[1].padStart(2,'0');
  try{await ref().update(up);$('#di').close();note('')}catch(x){note('No se pudo actualizar: '+x.message)}});
-const BASE='https://claude.ai/artifact/2T85cikg1jTPRDG79yWYn1#';
+const BASE=claude.own?location.origin+location.pathname+'#':'https://claude.ai/artifact/2T85cikg1jTPRDG79yWYn1#';
 const loadQ=()=>window.qrcode?Promise.resolve():new Promise((ok,ko)=>{const s=document.createElement('script');s.src='qrcode.js';s.onload=ok;s.onerror=()=>ko(new Error('no cargó el generador de QR'));document.head.append(s)});
 $('#qrb').onclick=async()=>{if(!lastR.length)return note('No hay productos en la lista para hacer etiquetas.');if(!dl)return note('Esta vista no permite descargar archivos. Abre la página en el navegador de tu computadora.');
  try{await loadQ();const lab=lastR.map(i=>{const q=qrcode(0,'M');q.addData(BASE+i.k);q.make();return `<div class="l">${q.createSvgTag({cellSize:4,margin:2,scalable:true})}<div><b>${esc(i.k)}</b><p>${esc(i.n)}</p><small>${esc(i.u)} · El Tepetatillo</small></div></div>`}).join('');
@@ -177,7 +178,7 @@ function fromHash(){const k=decodeURIComponent(location.hash.slice(1)).toUpperCa
 addEventListener('hashchange',()=>{seenHash='';fromHash()});
 render();
 (async()=>{dl=await claude.use('downloads').catch(()=>null)})();
-(async()=>{db=await claude.use('db').catch(()=>null);if(!db){note('No se pudo conectar con el almacén. Inicia sesión en Claude para ver y guardar los datos.');render();return}
+(async()=>{db=await claude.use('db').catch(()=>null);if(!db){note('No se pudo conectar con el almacén. Revisa tu conexión y recarga la página.');render();return}
  const t=setTimeout(()=>note('El almacén tarda en responder; los datos podrían no estar al día.'),1e4);
  ref().onSnapshot(s=>{inv=s.exists?s.data():null;if(!s.metadata.fromCache){clearTimeout(t);note('')}render();fromHash()},x=>{clearTimeout(t);note('Error al leer el almacén: '+x.message)});
  db.collection('movs').orderBy('ts','desc').limit(30).onSnapshot(s=>{movs=s.docs.map(d=>d.data());render()},()=>{});
