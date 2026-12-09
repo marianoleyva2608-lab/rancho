@@ -83,7 +83,7 @@ function authed(req) {
 
   http.createServer(async (req, res) => {
     try {
-      if (!authed(req)) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Almacen", charset="UTF-8"' }); return res.end('Se necesita contraseña'); }
+      if (!authed(req)) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Almacen", charset="UTF-8"', 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Se necesita contraseña'); }
       const u = new URL(req.url, 'http://x');
       if (u.pathname === '/api/inv') {
         if (req.method === 'GET') return send(res, 200, { data: await db.getInv() });
