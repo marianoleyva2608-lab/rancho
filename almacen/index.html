@@ -51,6 +51,7 @@ dialog form{padding:20px;display:grid;gap:12px}dialog h3{margin:0;font:700 22px 
 .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .chip{min-height:40px;border-radius:999px;font-weight:500}.chip.on{background:var(--ter);border-color:var(--ter);color:#fff}
 .chk{display:flex;gap:6px;align-items:center;font-size:15px;color:var(--ink)}.chk input{min-height:auto;width:20px;height:20px}
+input.sel,input.selall{min-height:auto;width:22px;height:22px;padding:0;accent-color:var(--ter);cursor:pointer}
 .seg{display:flex;gap:6px;flex-wrap:wrap}.seg label{display:flex;flex-direction:row;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;color:var(--ink);font-size:15px}.seg input{min-height:auto}
 div.kpi{cursor:default}
 footer{color:var(--mut);font-size:13px}
@@ -70,7 +71,7 @@ footer{color:var(--mut);font-size:13px}
 </div>
 <div class="bar"><input id="q" type="search" placeholder="Buscar por nombre o clave…" aria-label="Buscar"><button id="scan" title="Escanear código QR">📷 Escanear QR</button>
 <label class="chk"><input type="checkbox" id="zeros"> Mostrar en cero</label>
-<button id="qrb">Etiquetas QR</button><button id="imp">Actualizar desde CONTPAQi</button><button class="pri" id="add">Nuevo producto</button><input type="file" id="xf" accept=".xlsx,.xls" hidden></div>
+<button id="qrb">Etiquetas QR</button><button id="selx" hidden>Quitar selección</button><button id="imp">Actualizar desde CONTPAQi</button><button class="pri" id="add">Nuevo producto</button><input type="file" id="xf" accept=".xlsx,.xls" hidden></div>
 <div id="list"></div>
 <h2>Últimos movimientos</h2>
 <ul class="log" id="log"></ul>
@@ -94,7 +95,7 @@ footer{color:var(--mut);font-size:13px}
 <script src="api.js"></script>
 <script>{
 const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-let lastR=[],dl=null,seenHash='',inv=null,movs=[],alm='',filt='all',db=null,cur=null,page=60,pend=null;
+let sel=new Set(),lastR=[],dl=null,seenHash='',inv=null,movs=[],alm='',filt='all',db=null,cur=null,page=60,pend=null;
 const ref=()=>db.doc('inv/items');
 const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
 const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -108,6 +109,7 @@ const almList=()=>[...new Set(items().flatMap(i=>Object.keys(i.s||{})))].sort();
 const qty=i=>alm?(+(i.s||{})[alm]||0):Object.values(i.s||{}).reduce((a,b)=>a+(+b||0),0);
 const low=i=>(+i.m||0)>0&&(alm?[alm]:Object.keys(i.s||{})).some(a=>(+(i.s||{})[a]||0)<+i.m);
 const cadSt=i=>{const d=days(i.cad);return d==null?'none':d<0?'exp':d<=90?'soon':'ok'};
+function updSel(){$('#qrb').textContent=sel.size?(sel.size==1?"Imprimir 1 etiqueta QR":`Imprimir ${num(sel.size)} etiquetas QR`):'Etiquetas QR';$('#selx').hidden=!sel.size;const a=$('.selall');if(a)a.checked=lastR.length>0&&lastR.every(i=>sel.has(i.k))}
 function render(){
  const all=items(),al=almList();
  $('#corte').textContent=inv?.fecha?'Corte '+fdate(inv.fecha):'';
@@ -122,14 +124,17 @@ function render(){
  r.sort((a,b)=>String(a.n).localeCompare(String(b.n),'es'));lastR=r;
  if(!inv){$('#list').innerHTML=db?`<div class="empty"><p>El almacén está vacío.</p><button class="pri" id="seed">Cargar inventario de CONTPAQi del 1 dic 2026</button></div>`:'<div class="empty">Sin conexión con el almacén.</div>';}
  else if(!r.length)$('#list').innerHTML='<div class="empty">Ningún producto coincide.</div>';
- else $('#list').innerHTML=`<p class="sub">${num(r.length)} productos</p><table class="stack"><thead><tr><th>Clave</th><th>Producto</th><th style="text-align:right">Existencia</th><th style="text-align:right">Valor</th><th>Caducidad</th><th></th></tr></thead><tbody>${r.slice(0,page).map(i=>{
+ else $('#list').innerHTML=`<p class="sub">${num(r.length)} productos</p><table class="stack"><thead><tr><th style="width:36px"><input type="checkbox" class="selall" title="Elegir todos los de la lista" aria-label="Elegir todos para etiquetas"${r.every(i=>sel.has(i.k))?' checked':''}></th><th>Clave</th><th>Producto</th><th style="text-align:right">Existencia</th><th style="text-align:right">Valor</th><th>Caducidad</th><th></th></tr></thead><tbody>${r.slice(0,page).map(i=>{
   const s=cadSt(i),d=days(i.cad),lbl=s=='exp'?'Caducó '+fdate(i.cad):s=='soon'?d+' días':s=='ok'?fdate(i.cad):'—';
   const br=alm?'':Object.entries(i.s||{}).filter(([,v])=>+v).map(([a,v])=>esc(a)+' '+num(v)).join(' · ');
-  return `<tr class="${low(i)?'low':''}"><td class="sub">${esc(i.k)}</td><td><div class="nm">${esc(i.n)}</div><div class="sub">${esc(i.u)}${i.l?' · Lote '+esc(i.l):''}${i.m?' · mín. '+esc(i.m):''}</div></td><td class="n"><span class="qty">${num(qty(i))}</span><div class="sub">${br}</div></td><td class="n">${money(qty(i)*(+i.c||0))}${qty(i)>0&&(+i.c||0)<=1?'<div><span class="tag t-soon">Revisar costo</span></div>':''}</td><td>${s=='none'?'<span class="sub">—</span>':`<span class="tag t-${s}">${esc(lbl)}</span>`}</td><td><div class="acts"><button class="sm" data-mv="${esc(i.k)}">Movimiento</button><button class="sm" data-ed="${esc(i.k)}">Editar</button></div></td></tr>`}).join('')}</tbody></table>${r.length>page?'<p style="text-align:center"><button id="more">Ver más</button></p>':''}`;
+  return `<tr class="${low(i)?'low':''}"><td><input type="checkbox" class="sel" data-k="${esc(i.k)}" aria-label="Etiqueta de ${esc(i.n)}"${sel.has(i.k)?' checked':''}></td><td class="sub">${esc(i.k)}</td><td><div class="nm">${esc(i.n)}</div><div class="sub">${esc(i.u)}${i.l?' · Lote '+esc(i.l):''}${i.m?' · mín. '+esc(i.m):''}</div></td><td class="n"><span class="qty">${num(qty(i))}</span><div class="sub">${br}</div></td><td class="n">${money(qty(i)*(+i.c||0))}${qty(i)>0&&(+i.c||0)<=1?'<div><span class="tag t-soon">Revisar costo</span></div>':''}</td><td>${s=='none'?'<span class="sub">—</span>':`<span class="tag t-${s}">${esc(lbl)}</span>`}</td><td><div class="acts"><button class="sm" data-mv="${esc(i.k)}">Movimiento</button><button class="sm" data-ed="${esc(i.k)}">Editar</button></div></td></tr>`}).join('')}</tbody></table>${r.length>page?'<p style="text-align:center"><button id="more">Ver más</button></p>':''}`;
+ updSel();
  $('#log').innerHTML=movs.length?movs.map(v=>`<li><span class="q ${v.tipo=='entrada'?'in':v.tipo=='salida'?'out':''}">${v.tipo=='entrada'?'+':v.tipo=='salida'?'−':'⇄'}${esc(num(v.cant))}</span><span class="nm">${esc(v.nombre)}</span><span class="sub">${esc(v.tipo=='traspaso'?v.a+' → '+v.b:v.a)} · ${esc(fdate(v.fecha))}${v.nota?' · '+esc(v.nota):''}</span></li>`).join(''):'<li class="sub">Aún no hay movimientos registrados.</li>';
 }
 const note=t=>{$('#note').hidden=!t;$('#note').textContent=t||''};
-$('#q').addEventListener('input',()=>{page=60;render()});$('#zeros').onchange=render;
+$('#q').addEventListener('input',()=>{page=60;render()});
+$('#list').addEventListener('change',e=>{const c=e.target;if(c.classList.contains('sel')){c.checked?sel.add(c.dataset.k):sel.delete(c.dataset.k);updSel()}else if(c.classList.contains('selall')){lastR.forEach(i=>c.checked?sel.add(i.k):sel.delete(i.k));render()}});
+$('#selx').onclick=()=>{sel.clear();render()};$('#zeros').onchange=render;
 $('#alms').onclick=e=>{const b=e.target.closest('[data-a]');if(b){alm=b.dataset.a;page=60;render()}};
 document.querySelectorAll('.kpi[data-f]').forEach(b=>b.onclick=()=>{filt=filt==b.dataset.f?'all':b.dataset.f;render()});
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
@@ -170,10 +175,10 @@ $('#fi').addEventListener('submit',async e=>{e.preventDefault();const items={};f
  try{await ref().update(up);$('#di').close();note('')}catch(x){note('No se pudo actualizar: '+x.message)}});
 const BASE=claude.own?location.origin+location.pathname+'#':'https://claude.ai/artifact/2T85cikg1jTPRDG79yWYn1#';
 const loadQ=()=>window.qrcode?Promise.resolve():new Promise((ok,ko)=>{const s=document.createElement('script');s.src='qrcode.js';s.onload=ok;s.onerror=()=>ko(new Error('no cargó el generador de QR'));document.head.append(s)});
-$('#qrb').onclick=async()=>{if(!lastR.length)return note('No hay productos en la lista para hacer etiquetas.');if(!dl)return note('Esta vista no permite descargar archivos. Abre la página en el navegador de tu computadora.');
- try{await loadQ();const lab=lastR.map(i=>{const q=qrcode(0,'M');q.addData(BASE+i.k);q.make();return `<div class="l">${q.createSvgTag({cellSize:4,margin:2,scalable:true})}<div><b>${esc(i.k)}</b><p>${esc(i.n)}</p><small>${esc(i.u)} · El Tepetatillo</small></div></div>`}).join('');
+$('#qrb').onclick=async()=>{const pick=sel.size?items().filter(i=>sel.has(i.k)).sort((a,b)=>String(a.n).localeCompare(String(b.n),'es')):lastR;if(!pick.length)return note('No hay productos en la lista para hacer etiquetas.');if(!dl)return note('Esta vista no permite descargar archivos. Abre la página en el navegador de tu computadora.');
+ try{await loadQ();const lab=pick.map(i=>{const q=qrcode(0,'M');q.addData(BASE+i.k);q.make();return `<div class="l">${q.createSvgTag({cellSize:4,margin:2,scalable:true})}<div><b>${esc(i.k)}</b><p>${esc(i.n)}</p><small>${esc(i.u)} · El Tepetatillo</small></div></div>`}).join('');
   const html=`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Etiquetas QR</title><style>body{font:12px Arial,sans-serif;margin:10mm}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm}.l{display:flex;gap:3mm;align-items:center;border:1px dashed #999;padding:3mm;break-inside:avoid}.l svg{width:28mm;height:28mm;flex:none}b{font-size:15px}p{margin:2px 0;font-weight:bold}small{color:#555}button{font-size:16px;padding:8px 16px;margin-bottom:6mm}@media print{button{display:none}}</style></head><body><button onclick="print()">Imprimir</button><div class="g">${lab}</div></body></html>`;
-  await dl.save({filename:'etiquetas-qr-'+(alm||'todos')+'.html',data:html});note('')}
+  await dl.save({filename:'etiquetas-qr-'+(sel.size?'seleccion':(alm||'todos'))+'.html',data:html});note('')}
  catch(x){if(x.code!='declined')note('No se pudieron generar las etiquetas: '+(x.message||x.code))}};
 // --- Escanear QR con la cámara ---
 let scanStream=null,scanOn=false;
