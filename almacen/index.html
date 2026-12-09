@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Almacén de medicinas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: practical, calm, farm-office; a tool opened mid-use.
+   IDEA: the shelf ledger of a ranch's medicine room: each row a shelf label with its count and expiry.
+   PICTURE: the inventory table itself, with stock meters and expiry tags, under the brand header.
+   COLOUR and TYPE: logo terracotta leads, maize green support, alarm red accent; Roboto Slab + Inter.
+   LAYOUT: brand band, four alert counters, filters, ledger table, movement log. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1d1612);--ink:light-dark(#2a1a10,#f3e9e1);--mut:light-dark(#76655a,#b9a89b);--ter:#b5652f;--ter2:light-dark(#f6e8dd,#3a271b);--grn:light-dark(#5f8a2c,#9cc265);--grn2:light-dark(#edf4e2,#25301a);--red:light-dark(#c62d1f,#ff7a6b);--red2:light-dark(#fbe6e3,#3d1f1b);--amb:light-dark(#a15c00,#f0b45a);--amb2:light-dark(#fdf0dc,#3a2c16);--line:light-dark(#eadfd6,#3b2e25);--card:light-dark(#fff,#261d17)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Roboto Slab",Georgia,serif;font-weight:700;margin:0;line-height:1.05;text-wrap:balance}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+header.band{background:var(--ter);color:#fff;padding-block:18px}
+header .wrap{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header img{width:64px;height:90px;object-fit:contain;background:#fff;border-radius:10px;padding:4px}
+header h1{font-size:clamp(26px,4vw,40px)}header p{margin:4px 0 0;opacity:.9}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:22px}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--card);cursor:pointer;text-align:left;font:inherit;color:inherit}
+.kpi b{display:block;font:700 clamp(28px,4vw,40px)/1 "Roboto Slab",serif}.kpi span{color:var(--mut);font-size:14px}
+.kpi.r b{color:var(--red)}.kpi.a b{color:var(--amb)}.kpi.on{outline:3px solid var(--ter);outline-offset:-1px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+input,select,textarea{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:44px}
+input:focus,select:focus,button:focus-visible,textarea:focus{outline:3px solid var(--grn);outline-offset:1px}
+#q{flex:1 1 220px}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.pri{background:var(--grn);border-color:var(--grn);color:#fff}button.sm{min-height:36px;padding:0 10px;font-size:14px}
+button.del{color:var(--red)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:600;color:var(--mut);font-size:13px;padding:8px;border-bottom:2px solid var(--ter)}
+td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.nm{font-weight:600}.sub{color:var(--mut);font-size:13px}
+.meter{height:6px;background:var(--line);border-radius:3px;margin-top:4px;width:90px;margin-left:auto}.meter i{display:block;height:100%;border-radius:3px;background:var(--grn)}
+.low .meter i{background:var(--red)}.low .qty{color:var(--red);font-weight:700}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:13px;white-space:nowrap}
+.t-ok{background:var(--grn2);color:var(--grn)}.t-soon{background:var(--amb2);color:var(--amb)}.t-exp{background:var(--red2);color:var(--red)}.t-none{background:var(--ter2);color:var(--mut)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.empty{padding:40px 16px;text-align:center;color:var(--mut);border:1px dashed var(--line);border-radius:12px}
+h2{font-size:24px;margin:30px 0 10px;color:var(--ter)}
+.log{list-style:none;margin:0;padding:0}.log li{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.log .q{font-weight:700;width:56px;text-align:right}.in{color:var(--grn)}.out{color:var(--red)}
+#note{padding:10px 14px;border-radius:10px;background:var(--amb2);color:var(--amb);margin-bottom:14px}
+dialog{border:0;border-radius:14px;padding:0;width:min(560px,94vw);background:var(--card);color:var(--ink)}dialog::backdrop{background:#0008}
+dialog form{padding:20px;display:grid;gap:12px}dialog h3{margin:0;font:700 22px "Roboto Slab",serif}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+.row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.chip{min-height:40px;border-radius:999px;font-weight:500}.chip.on{background:var(--ter);border-color:var(--ter);color:#fff}
+.chk{display:flex;gap:6px;align-items:center;font-size:15px;color:var(--ink)}.chk input{min-height:auto;width:20px;height:20px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}.seg label{display:flex;flex-direction:row;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;color:var(--ink);font-size:15px}.seg input{min-height:auto}
+div.kpi{cursor:default}
+footer{color:var(--mut);font-size:13px}
+@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-size:13px}.stack td:empty{display:none}.meter{margin-left:0}.acts{justify-content:flex-start}.g2{grid-template-columns:1fr}header img{width:48px;height:66px}}
+@media(prefers-reduced-motion:no-preference){.kpi{transition:transform .15s}.kpi:hover{transform:translateY(-2px)}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+<header class="band"><div class="wrap"><img src="logo.png" alt="Logo Agropecuaria El Tepetatillo"><div><h1>Almacén de medicinas</h1><p>Agropecuaria El Tepetatillo S.A. de C.V. · <span id="corte"></span></p></div></div></header>
+<main class="band"><div class="wrap">
+<div id="note">Conectando con el almacén…</div>
+<div class="bar" id="alms" role="group" aria-label="Almacén"></div>
+<div class="kpis">
+<button class="kpi" data-f="all"><b id="k-all">0</b><span>Productos con existencia</span></button>
+<div class="kpi"><b id="k-val">$0</b><span>Valor del inventario</span></div>
+<button class="kpi r" data-f="low"><b id="k-low">0</b><span>Bajo el mínimo</span></button>
+<button class="kpi a" data-f="soon"><b id="k-soon">0</b><span>Caducados o por caducar</span></button>
+</div>
+<div class="bar"><input id="q" type="search" placeholder="Buscar por nombre o clave…" aria-label="Buscar">
+<label class="chk"><input type="checkbox" id="zeros"> Mostrar en cero</label>
+<button id="qrb">Etiquetas QR</button><button id="imp">Actualizar desde CONTPAQi</button><button class="pri" id="add">Nuevo producto</button><input type="file" id="xf" accept=".xlsx,.xls" hidden></div>
+<div id="list"></div>
+<h2>Últimos movimientos</h2>
+<ul class="log" id="log"></ul>
+<footer><p>Inventario inicial tomado del reporte «Cantidades en Almacén» de CONTPAQi. Los datos se guardan en línea y los ve cualquiera con acceso a esta página. «Por caducar» = 90 días o menos, solo en productos con fecha capturada.</p></footer>
+</div></main>
+<dialog id="dm"><form id="fm"><h3 id="fmt">Producto</h3>
+<div class="g2"><label>Clave<input name="k" required pattern="[A-Za-z0-9_\-]+"></label><label>Unidad<input name="u" placeholder="FRASCO"></label></div>
+<label>Nombre<input name="n" required></label>
+<div class="g2"><label>Costo unitario<input name="c" type="number" min="0" step="0.01"></label><label>Stock mínimo (por almacén)<input name="m" type="number" min="0" step="1"></label>
+<label>Lote<input name="l"></label><label>Caducidad<input name="cad" type="date"></label></div>
+<div class="row"><button type="button" data-close>Cancelar</button><button class="pri" type="submit">Guardar</button></div></form></dialog>
+<dialog id="dv"><form id="fv"><h3 id="fvt">Movimiento</h3><p class="sub" id="fvs"></p>
+<div class="seg" role="radiogroup"><label><input type="radio" name="tipo" value="entrada" checked> Entrada</label><label><input type="radio" name="tipo" value="salida"> Salida</label><label><input type="radio" name="tipo" value="traspaso"> Traspaso</label></div>
+<div class="g2"><label id="la">Almacén<select name="a"></select></label><label id="lb" hidden>Hacia almacén<select name="b"></select></label>
+<label>Cantidad<input name="cant" type="number" min="0.001" step="any" required></label><label>Fecha<input name="fecha" type="date" required></label></div>
+<label>Nota (animal, corral, proveedor…)<input name="nota"></label><p class="sub" id="fverr"></p>
+<div class="row"><button type="button" data-close>Cancelar</button><button class="pri" type="submit">Registrar</button></div></form></dialog>
+<dialog id="di"><form id="fi"><h3>Actualizar existencias</h3><p id="fis"></p>
+<div class="row"><button type="button" data-close>Cancelar</button><button class="pri" type="submit">Aplicar</button></div></form></dialog>
+<script>{
+const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+let lastR=[],dl=null,seenHash='',inv=null,movs=[],alm='',filt='all',db=null,cur=null,page=60,pend=null;
+const ref=()=>db.doc('inv/items');
+const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const pd=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');return m?new Date(+m[1],m[2]-1,+m[3]):null};
+const days=s=>{const d=pd(s);return d?Math.round((d-today())/864e5):null};
+const fdate=s=>{const d=pd(s);return d?d.toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'}):'—'};
+const money=n=>(+n||0).toLocaleString('es-MX',{style:'currency',currency:'MXN',maximumFractionDigits:0});
+const num=n=>(+n||0).toLocaleString('es-MX',{maximumFractionDigits:3});
+const items=()=>Object.entries(inv?.items||{}).map(([k,v])=>({k,...v}));
+const almList=()=>[...new Set(items().flatMap(i=>Object.keys(i.s||{})))].sort();
+const qty=i=>alm?(+(i.s||{})[alm]||0):Object.values(i.s||{}).reduce((a,b)=>a+(+b||0),0);
+const low=i=>(+i.m||0)>0&&(alm?[alm]:Object.keys(i.s||{})).some(a=>(+(i.s||{})[a]||0)<+i.m);
+const cadSt=i=>{const d=days(i.cad);return d==null?'none':d<0?'exp':d<=90?'soon':'ok'};
+function render(){
+ const all=items(),al=almList();
+ $('#corte').textContent=inv?.fecha?'Corte '+fdate(inv.fecha):'';
+ $('#alms').innerHTML=['',...al].map(a=>`<button class="chip${a==alm?' on':''}" data-a="${esc(a)}">${a?esc(a):'Todos los almacenes'}</button>`).join('');
+ const vis=all.filter(i=>alm?((i.s||{})[alm]!==undefined):true);
+ $('#k-all').textContent=num(vis.filter(i=>qty(i)>0).length);
+ $('#k-val').textContent=money(vis.reduce((a,i)=>a+qty(i)*(+i.c||0),0));
+ $('#k-low').textContent=vis.filter(low).length;$('#k-soon').textContent=vis.filter(i=>['exp','soon'].includes(cadSt(i))&&qty(i)>0).length;
+ document.querySelectorAll('.kpi[data-f]').forEach(b=>b.classList.toggle('on',b.dataset.f==filt));
+ const q=$('#q').value.trim().toLowerCase(),z=$('#zeros').checked;
+ let r=vis.filter(i=>(!q||(i.k+' '+i.n).toLowerCase().includes(q))&&(filt=='low'?low(i):filt=='soon'?['exp','soon'].includes(cadSt(i))&&qty(i)>0:(z||q||qty(i)>0)));
+ r.sort((a,b)=>String(a.n).localeCompare(String(b.n),'es'));lastR=r;
+ if(!inv){$('#list').innerHTML=db?`<div class="empty"><p>El almacén está vacío.</p><button class="pri" id="seed">Cargar inventario de CONTPAQi del 1 dic 2026</button></div>`:'<div class="empty">Sin conexión con el almacén.</div>';}
+ else if(!r.length)$('#list').innerHTML='<div class="empty">Ningún producto coincide.</div>';
+ else $('#list').innerHTML=`<p class="sub">${num(r.length)} productos</p><table class="stack"><thead><tr><th>Clave</th><th>Producto</th><th style="text-align:right">Existencia</th><th style="text-align:right">Valor</th><th>Caducidad</th><th></th></tr></thead><tbody>${r.slice(0,page).map(i=>{
+  const s=cadSt(i),d=days(i.cad),lbl=s=='exp'?'Caducó '+fdate(i.cad):s=='soon'?d+' días':s=='ok'?fdate(i.cad):'—';
+  const br=alm?'':Object.entries(i.s||{}).filter(([,v])=>+v).map(([a,v])=>esc(a)+' '+num(v)).join(' · ');
+  return `<tr class="${low(i)?'low':''}"><td class="sub">${esc(i.k)}</td><td><div class="nm">${esc(i.n)}</div><div class="sub">${esc(i.u)}${i.l?' · Lote '+esc(i.l):''}${i.m?' · mín. '+esc(i.m):''}</div></td><td class="n"><span class="qty">${num(qty(i))}</span><div class="sub">${br}</div></td><td class="n">${money(qty(i)*(+i.c||0))}${qty(i)>0&&(+i.c||0)<=1?'<div><span class="tag t-soon">Revisar costo</span></div>':''}</td><td>${s=='none'?'<span class="sub">—</span>':`<span class="tag t-${s}">${esc(lbl)}</span>`}</td><td><div class="acts"><button class="sm" data-mv="${esc(i.k)}">Movimiento</button><button class="sm" data-ed="${esc(i.k)}">Editar</button></div></td></tr>`}).join('')}</tbody></table>${r.length>page?'<p style="text-align:center"><button id="more">Ver más</button></p>':''}`;
+ $('#log').innerHTML=movs.length?movs.map(v=>`<li><span class="q ${v.tipo=='entrada'?'in':v.tipo=='salida'?'out':''}">${v.tipo=='entrada'?'+':v.tipo=='salida'?'−':'⇄'}${esc(num(v.cant))}</span><span class="nm">${esc(v.nombre)}</span><span class="sub">${esc(v.tipo=='traspaso'?v.a+' → '+v.b:v.a)} · ${esc(fdate(v.fecha))}${v.nota?' · '+esc(v.nota):''}</span></li>`).join(''):'<li class="sub">Aún no hay movimientos registrados.</li>';
+}
+const note=t=>{$('#note').hidden=!t;$('#note').textContent=t||''};
+$('#q').addEventListener('input',()=>{page=60;render()});$('#zeros').onchange=render;
+$('#alms').onclick=e=>{const b=e.target.closest('[data-a]');if(b){alm=b.dataset.a;page=60;render()}};
+document.querySelectorAll('.kpi[data-f]').forEach(b=>b.onclick=()=>{filt=filt==b.dataset.f?'all':b.dataset.f;render()});
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+$('#list').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.id=='more'){page+=60;return render()}
+ if(b.id=='seed'){b.disabled=true;b.textContent='Cargando…';try{const d=await (await fetch('seed.json')).json();await ref().set(d)}catch(x){note('No se pudo cargar: '+(x.message||x));b.disabled=false}return}
+ const i=items().find(x=>x.k==(b.dataset.mv||b.dataset.ed));if(!i)return;
+ if(b.dataset.ed)return openEd(i);openMv(i)});
+function openEd(i){cur=i;const f=$('#fm');$('#fmt').textContent=i?'Editar producto':'Nuevo producto';['k','n','u','c','m','l','cad'].forEach(k=>f.elements[k].value=i?.[k]??'');f.elements.k.readOnly=!!i;$('#dm').showModal()}
+$('#add').onclick=()=>{if(inv)openEd(null)};
+$('#fm').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,k=f.elements.k.value.trim().toUpperCase();
+ if(!cur&&inv.items[k]){f.elements.k.setCustomValidity('Esa clave ya existe');f.reportValidity();f.elements.k.setCustomValidity('');return}
+ const o={n:f.elements.n.value.trim(),u:f.elements.u.value.trim().toUpperCase(),c:+f.elements.c.value||0,m:+f.elements.m.value||0,l:f.elements.l.value.trim(),cad:f.elements.cad.value};
+ if(!cur)o.s={[alm||almList()[0]||'TEP']:0};
+ try{await ref().update({items:{[k]:o}});$('#dm').close()}catch(x){note('No se pudo guardar: '+x.message)}});
+function openMv(i){cur=i;const f=$('#fv'),al=almList(),opts=al.map(a=>`<option>${esc(a)}</option>`).join('');f.reset();f.elements.a.innerHTML=opts;f.elements.b.innerHTML=opts;f.elements.a.value=alm||Object.keys(i.s||{}).find(a=>+i.s[a]>0)||al[0];f.elements.b.value=al.find(a=>a!=f.elements.a.value)||'';
+ f.elements.fecha.value=ymd(today());$('#fvt').textContent=i.n;$('#fverr').textContent='';mvUi();$('#dv').showModal()}
+function mvUi(){const f=$('#fv'),t=f.elements.tipo.value;$('#lb').hidden=t!='traspaso';$('#la').firstChild.textContent=t=='traspaso'?'Desde almacén':'Almacén';
+ const s=cur.s||{};$('#fvs').textContent='Existencia en '+f.elements.a.value+': '+num(s[f.elements.a.value])+' '+(cur.u||'')}
+$('#fv').addEventListener('change',mvUi);
+$('#fv').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,t=f.elements.tipo.value,a=f.elements.a.value,b=f.elements.b.value,c=+f.elements.cant.value,s=cur.s||{};
+ const ha=+s[a]||0;if(t!='entrada'&&c>ha){$('#fverr').textContent='No hay suficiente existencia en '+a+'.';return}
+ if(t=='traspaso'&&a==b){$('#fverr').textContent='Elige un almacén distinto.';return}
+ const up={[a]:+(t=='entrada'?ha+c:ha-c).toFixed(3)};if(t=='traspaso')up[b]=+((+s[b]||0)+c).toFixed(3);
+ try{await ref().update({items:{[cur.k]:{s:up}}});await db.collection('movs').add({k:cur.k,nombre:cur.n,tipo:t,a,b:t=='traspaso'?b:'',cant:c,fecha:f.elements.fecha.value,nota:f.elements.nota.value.trim(),ts:Date.now()});$('#dv').close()}catch(x){$('#fverr').textContent='No se pudo registrar: '+x.message}});
+$('#imp').onclick=()=>{if(inv)$('#xf').click()};
+const loadX=()=>window.XLSX?Promise.resolve():new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;s.onerror=()=>ko(new Error('no cargó el lector de Excel'));document.head.append(s)});
+$('#xf').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;
+ try{await loadX();const wb=XLSX.read(await file.arrayBuffer());const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1});
+  const got={};let fecha='';for(const r of rows){if(!fecha&&r[13]&&/\d{4}/.test(r[13]))fecha=String(r[13]);const k=String(r[1]||'').trim();if(!/^[A-Z]{2}\d+/.test(k)||!r[4])continue;
+   const a=String(r[4]).trim().split(/\s+/)[0],ex=+r[9]||0,val=+r[13]||0,g=got[k]||(got[k]={n:String(r[2]||'').trim(),u:String(r[3]||'').trim().toUpperCase(),s:{},q:0,v:0});g.s[a]=ex;if(ex>0){g.q+=ex;g.v+=val}}
+  const ks=Object.keys(got);if(!ks.length)throw new Error('no encontré el reporte «Cantidades en Almacén»');
+  pend={got,fecha};$('#fis').textContent=`Encontré ${ks.length} productos (${ks.filter(k=>!inv.items[k]).length} nuevos). Se reemplazarán sus existencias por las del archivo; mínimos, lotes y caducidades se conservan.`;$('#di').showModal()}
+ catch(x){note('No se pudo leer el Excel: '+x.message)}};
+$('#fi').addEventListener('submit',async e=>{e.preventDefault();const items={};for(const[k,g]of Object.entries(pend.got)){items[k]={n:g.n,u:g.u,s:g.s};if(g.q>0)items[k].c=+(g.v/g.q).toFixed(2)}
+ const m=/(\d{1,2})-(\w{3})-(\d{4})/.exec(pend.fecha),mm={ene:1,feb:2,mar:3,abr:4,may:5,jun:6,jul:7,ago:8,sep:9,oct:10,nov:11,dic:12};
+ const up={items};if(m&&mm[m[2].toLowerCase()])up.fecha=m[3]+'-'+String(mm[m[2].toLowerCase()]).padStart(2,'0')+'-'+m[1].padStart(2,'0');
+ try{await ref().update(up);$('#di').close();note('')}catch(x){note('No se pudo actualizar: '+x.message)}});
+const BASE='https://claude.ai/artifact/2T85cikg1jTPRDG79yWYn1#';
+const loadQ=()=>window.qrcode?Promise.resolve():new Promise((ok,ko)=>{const s=document.createElement('script');s.src='qrcode.js';s.onload=ok;s.onerror=()=>ko(new Error('no cargó el generador de QR'));document.head.append(s)});
+$('#qrb').onclick=async()=>{if(!lastR.length)return note('No hay productos en la lista para hacer etiquetas.');if(!dl)return note('Esta vista no permite descargar archivos. Abre la página en el navegador de tu computadora.');
+ try{await loadQ();const lab=lastR.map(i=>{const q=qrcode(0,'M');q.addData(BASE+i.k);q.make();return `<div class="l">${q.createSvgTag({cellSize:4,margin:2,scalable:true})}<div><b>${esc(i.k)}</b><p>${esc(i.n)}</p><small>${esc(i.u)} · El Tepetatillo</small></div></div>`}).join('');
+  const html=`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Etiquetas QR</title><style>body{font:12px Arial,sans-serif;margin:10mm}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm}.l{display:flex;gap:3mm;align-items:center;border:1px dashed #999;padding:3mm;break-inside:avoid}.l svg{width:28mm;height:28mm;flex:none}b{font-size:15px}p{margin:2px 0;font-weight:bold}small{color:#555}button{font-size:16px;padding:8px 16px;margin-bottom:6mm}@media print{button{display:none}}</style></head><body><button onclick="print()">Imprimir</button><div class="g">${lab}</div></body></html>`;
+  await dl.save({filename:'etiquetas-qr-'+(alm||'todos')+'.html',data:html});note('')}
+ catch(x){if(x.code!='declined')note('No se pudieron generar las etiquetas: '+(x.message||x.code))}};
+function fromHash(){const k=decodeURIComponent(location.hash.slice(1)).toUpperCase();if(!k||k==seenHash||!inv)return;const i=items().find(x=>x.k==k);if(!i)return;seenHash=k;$('#q').value=k;render();openMv(i)}
+addEventListener('hashchange',()=>{seenHash='';fromHash()});
+render();
+(async()=>{dl=await claude.use('downloads').catch(()=>null)})();
+(async()=>{db=await claude.use('db').catch(()=>null);if(!db){note('No se pudo conectar con el almacén. Inicia sesión en Claude para ver y guardar los datos.');render();return}
+ const t=setTimeout(()=>note('El almacén tarda en responder; los datos podrían no estar al día.'),1e4);
+ ref().onSnapshot(s=>{inv=s.exists?s.data():null;if(!s.metadata.fromCache){clearTimeout(t);note('')}render();fromHash()},x=>{clearTimeout(t);note('Error al leer el almacén: '+x.message)});
+ db.collection('movs').orderBy('ts','desc').limit(30).onSnapshot(s=>{movs=s.docs.map(d=>d.data());render()},()=>{});
+})();
+}</script></body></html>
