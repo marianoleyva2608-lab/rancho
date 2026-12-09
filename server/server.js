@@ -70,8 +70,14 @@ function authed(req) {
 
 (async () => {
   let db;
-  try { db = process.env.DATABASE_URL ? await pgStore() : fileStore(); }
-  catch (e) { console.error('No se pudo abrir la base de datos:', e.message); process.exit(1); }
+  for (let i = 1; ; i++) {
+    try { db = process.env.DATABASE_URL ? await pgStore() : fileStore(); break; }
+    catch (e) {
+      console.error(`No se pudo abrir la base de datos (intento ${i}):`, e.message);
+      if (i >= 30) process.exit(1);
+      await new Promise(r => setTimeout(r, 3000));
+    }
+  }
   if (!(await db.getInv())) { await db.setInv(JSON.parse(fs.readFileSync(SEED, 'utf8'))); console.log('Inventario inicial cargado desde seed.json'); }
   console.log('Datos en', db.name);
 
