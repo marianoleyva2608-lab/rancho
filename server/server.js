@@ -31,6 +31,9 @@ function fileStore() {
     async listMovs(n) { return st.movs.slice().sort((a, b) => b.ts - a.ts).slice(0, n); },
     async addReq(id, d) { st.reqs[id] = d; save(); },
     async updateReq(id, p) { if (!st.reqs[id]) return false; st.reqs[id] = merge(st.reqs[id], p); save(); return true; },
+    async getFoto(k) { const f2 = path.join(DATA_DIR, 'fotos', k + '.jpg'); return fs.existsSync(f2) ? fs.readFileSync(f2) : null; },
+    async setFoto(k, b) { fs.mkdirSync(path.join(DATA_DIR, 'fotos'), { recursive: true }); fs.writeFileSync(path.join(DATA_DIR, 'fotos', k + '.jpg'), b); },
+    async delFoto(k) { fs.rmSync(path.join(DATA_DIR, 'fotos', k + '.jpg'), { force: true }); },
     async listReqs(n) { return Object.entries(st.reqs).map(([id, d]) => ({ id, data: d })).sort((a, b) => (b.data.ts || 0) - (a.data.ts || 0)).slice(0, n); },
   };
 }
@@ -41,7 +44,8 @@ async function pgStore() {
   await pool.query(`CREATE TABLE IF NOT EXISTS docs (id text PRIMARY KEY, data jsonb NOT NULL);
     CREATE TABLE IF NOT EXISTS movs (id bigserial PRIMARY KEY, ts bigint NOT NULL, data jsonb NOT NULL);
     CREATE INDEX IF NOT EXISTS movs_ts ON movs (ts DESC);
-    CREATE TABLE IF NOT EXISTS reqs (id text PRIMARY KEY, ts bigint NOT NULL, data jsonb NOT NULL);`);
+    CREATE TABLE IF NOT EXISTS reqs (id text PRIMARY KEY, ts bigint NOT NULL, data jsonb NOT NULL);
+    CREATE TABLE IF NOT EXISTS fotos (k text PRIMARY KEY, data bytea NOT NULL);`);
   return {
     name: 'Postgres',
     async getInv() { const r = await pool.query("SELECT data FROM docs WHERE id='inv'"); return r.rows[0] ? r.rows[0].data : null; },
@@ -69,6 +73,9 @@ async function pgStore() {
         await c.query('COMMIT'); return true;
       } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
     },
+    async getFoto(k) { const r = await pool.query('SELECT data FROM fotos WHERE k=$1', [k]); return r.rows[0] ? r.rows[0].data : null; },
+    async setFoto(k, b) { await pool.query('INSERT INTO fotos VALUES ($1,$2) ON CONFLICT (k) DO UPDATE SET data=$2', [k, b]); },
+    async delFoto(k) { await pool.query('DELETE FROM fotos WHERE k=$1', [k]); },
     async listReqs(n) { return (await pool.query('SELECT id, data FROM reqs ORDER BY ts DESC LIMIT $1', [n])).rows; },
   };
 }
@@ -77,6 +84,7 @@ async function pgStore() {
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
 const readBody = req => new Promise((ok, ko) => { let s = ''; req.on('data', c => { s += c; if (s.length > 20e6) req.destroy(); }); req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch (e) { ko(e); } }); req.on('error', ko); });
+const readRaw = (req, max) => new Promise((ok, ko) => { const parts = []; let n = 0; req.on('data', c => { n += c.length; if (n > max) { ko(new Error('archivo muy grande')); req.destroy(); } else parts.push(c); }); req.on('end', () => ok(Buffer.concat(parts))); req.on('error', ko); });
 function authed(req) {
   if (!PASS) return true;
   const h = req.headers.authorization || '';
@@ -114,6 +122,13 @@ function authed(req) {
       if (u.pathname === '/api/reqs') {
         if (req.method === 'GET') return send(res, 200, { data: await db.listReqs(Math.min(+u.searchParams.get('limit') || 200, 2000)) });
         if (req.method === 'POST') { const id = crypto.randomUUID(); await db.addReq(id, await readBody(req)); return send(res, 200, { id }); }
+      }
+      const fm = /^\/api\/fotos\/([A-Za-z0-9_-]+)$/.exec(u.pathname);
+      if (fm) {
+        const k = fm[1].toUpperCase();
+        if (req.method === 'GET') { const b = await db.getFoto(k); if (!b) return send(res, 404, { error: 'sin foto' }); res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000' }); return res.end(b); }
+        if (req.method === 'PUT') { const b = await readRaw(req, 3e6); if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return send(res, 400, { error: 'se espera una imagen JPEG' }); await db.setFoto(k, b); return send(res, 200, { ok: true }); }
+        if (req.method === 'DELETE') { await db.delFoto(k); return send(res, 200, { ok: true }); }
       }
       const rm = /^\/api\/reqs\/([\w-]+)$/.exec(u.pathname);
       if (rm && req.method === 'PATCH') return (await db.updateReq(rm[1], await readBody(req))) ? send(res, 200, { ok: true }) : send(res, 404, { error: 'no existe' });
