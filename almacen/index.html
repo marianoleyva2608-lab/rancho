@@ -52,6 +52,10 @@ dialog form{padding:20px;display:grid;gap:12px}dialog h3{margin:0;font:700 22px 
 .chip{min-height:40px;border-radius:999px;font-weight:500}.chip.on{background:var(--ter);border-color:var(--ter);color:#fff}
 .chk{display:flex;gap:6px;align-items:center;font-size:15px;color:var(--ink)}.chk input{min-height:auto;width:20px;height:20px}
 [hidden]{display:none!important}
+.thumb{width:44px;height:44px;border-radius:8px;object-fit:cover;flex:none;background:var(--line);cursor:zoom-in}.pcell{display:flex;gap:10px;align-items:center}
+.fotobox{display:flex;gap:14px;align-items:center;border:1px dashed var(--line);border-radius:12px;padding:10px}.fotobox img{width:96px;height:96px;object-fit:cover;border-radius:10px}
+.btnlike{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:10px;font:600 14px Inter,sans-serif;color:var(--ink);cursor:pointer;background:var(--card)}
+#fvfoto{width:100%;max-height:220px;object-fit:contain;border-radius:10px;background:var(--line)}
 input.sel,input.selall{min-height:auto;width:22px;height:22px;padding:0;accent-color:var(--ter);cursor:pointer}
 .seg{display:flex;gap:6px;flex-wrap:wrap}.seg label{display:flex;flex-direction:row;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;color:var(--ink);font-size:15px}.seg input{min-height:auto}
 div.kpi{cursor:default}
@@ -86,8 +90,9 @@ footer{color:var(--mut);font-size:13px}
 <label>Nombre<input name="n" required></label>
 <div class="g2"><label>Costo unitario<input name="c" type="number" min="0" step="0.01"></label><label>Stock mínimo (por almacén)<input name="m" type="number" min="0" step="1"></label>
 <label>Lote<input name="l"></label><label>Caducidad<input name="cad" type="date"></label></div>
+<div id="fotobox" class="fotobox" hidden><img id="fotoimg" alt="Foto del producto" hidden><div><span class="sub" id="fotosub">Sin foto</span><div class="row" style="justify-content:flex-start"><label class="btnlike">📷 Tomar o subir foto<input type="file" id="fotoin" accept="image/*" capture="environment" hidden></label><button type="button" class="sm del" id="fotodel" hidden>Quitar foto</button></div></div></div>
 <div class="row"><button type="button" data-close>Cancelar</button><button class="pri" type="submit">Guardar</button></div></form></dialog>
-<dialog id="dv"><form id="fv"><h3 id="fvt">Movimiento</h3><p class="sub" id="fvs"></p>
+<dialog id="dv"><form id="fv"><h3 id="fvt">Movimiento</h3><img id="fvfoto" alt="" hidden><p class="sub" id="fvs"></p>
 <div class="seg" role="radiogroup"><label><input type="radio" name="tipo" value="entrada" checked> Entrada</label><label><input type="radio" name="tipo" value="salida"> Salida</label><label><input type="radio" name="tipo" value="traspaso"> Traspaso</label></div>
 <div class="g2"><label id="la">Almacén<select name="a"></select></label><label id="lb" hidden>Hacia almacén<select name="b"></select></label>
 <label>Cantidad<input name="cant" type="number" min="1" step="1" inputmode="numeric" required></label><label>Fecha<input name="fecha" type="date" required></label></div>
@@ -142,7 +147,7 @@ function render(){
  else $('#list').innerHTML=`<p class="sub">${num(r.length)} productos</p><table class="stack"><thead><tr><th style="width:36px"><input type="checkbox" class="selall" title="Elegir todos los de la lista" aria-label="Elegir todos para etiquetas"${r.every(i=>sel.has(i.k))?' checked':''}></th><th>Clave</th><th>Producto</th><th style="text-align:right">Existencia</th><th style="text-align:right">Valor</th><th>Caducidad</th><th></th></tr></thead><tbody>${r.slice(0,page).map(i=>{
   const s=cadSt(i),d=days(i.cad),lbl=s=='exp'?'Caducó '+fdate(i.cad):s=='soon'?d+' días':s=='ok'?fdate(i.cad):'—';
   const br=alm?'':Object.entries(i.s||{}).filter(([,v])=>+v).map(([a,v])=>esc(a)+' '+num(v)).join(' · ');
-  return `<tr class="${low(i)?'low':''}"><td><input type="checkbox" class="sel" data-k="${esc(i.k)}" aria-label="Etiqueta de ${esc(i.n)}"${sel.has(i.k)?' checked':''}></td><td class="sub">${esc(i.k)}</td><td><div class="nm">${esc(i.n)}</div><div class="sub">${esc(i.u)}${i.l?' · Lote '+esc(i.l):''}${i.m?' · mín. '+esc(i.m):''}</div></td><td class="n"><span class="qty">${num(qty(i))}</span><div class="sub">${br}</div></td><td class="n">${money(qty(i)*(+i.c||0))}${qty(i)>0&&(+i.c||0)<=1?'<div><span class="tag t-soon">Revisar costo</span></div>':''}</td><td>${s=='none'?'<span class="sub">—</span>':`<span class="tag t-${s}">${esc(lbl)}</span>`}</td><td><div class="acts"><button class="sm" data-mv="${esc(i.k)}">Movimiento</button><button class="sm" data-ed="${esc(i.k)}">Editar</button></div></td></tr>`}).join('')}</tbody></table>${r.length>page?'<p style="text-align:center"><button id="more">Ver más</button></p>':''}`;
+  return `<tr class="${low(i)?'low':''}"><td><input type="checkbox" class="sel" data-k="${esc(i.k)}" aria-label="Etiqueta de ${esc(i.n)}"${sel.has(i.k)?' checked':''}></td><td class="sub">${esc(i.k)}</td><td><div class="pcell">${fotoUrl(i)?`<img class="thumb" loading="lazy" src="${fotoUrl(i)}" alt="" data-zoom="${esc(i.k)}">`:''}<div><div class="nm">${esc(i.n)}</div><div class="sub">${esc(i.u)}${i.l?' · Lote '+esc(i.l):''}${i.m?' · mín. '+esc(i.m):''}</div></div></div></td><td class="n"><span class="qty">${num(qty(i))}</span><div class="sub">${br}</div></td><td class="n">${money(qty(i)*(+i.c||0))}${qty(i)>0&&(+i.c||0)<=1?'<div><span class="tag t-soon">Revisar costo</span></div>':''}</td><td>${s=='none'?'<span class="sub">—</span>':`<span class="tag t-${s}">${esc(lbl)}</span>`}</td><td><div class="acts"><button class="sm" data-mv="${esc(i.k)}">Movimiento</button><button class="sm" data-ed="${esc(i.k)}">Editar</button></div></td></tr>`}).join('')}</tbody></table>${r.length>page?'<p style="text-align:center"><button id="more">Ver más</button></p>':''}`;
  updSel();
  $('#log').innerHTML=movs.length?movs.map(v=>`<li><span class="q ${v.tipo=='entrada'?'in':v.tipo=='salida'?'out':''}">${v.tipo=='entrada'?'+':v.tipo=='salida'?'−':'⇄'}${esc(num(v.cant))}</span><span class="nm">${esc(v.nombre)}</span><span class="sub">${esc(v.tipo=='traspaso'?v.a+' → '+v.b:v.a)} · ${esc(fdate(v.fecha))}${v.nota?' · '+esc(v.nota):''}</span></li>`).join(''):'<li class="sub">Aún no hay movimientos registrados.</li>';
 }
@@ -158,16 +163,25 @@ $('#list').addEventListener('click',async e=>{const b=e.target.closest('button')
  if(b.id=='seed'){b.disabled=true;b.textContent='Cargando…';try{const d=await (await fetch('seed.json')).json();await ref().set(d)}catch(x){note('No se pudo cargar: '+(x.message||x));b.disabled=false}return}
  const i=items().find(x=>x.k==(b.dataset.mv||b.dataset.ed));if(!i)return;
  if(b.dataset.ed)return openEd(i);openMv(i)});
-function openEd(i){cur=i;const f=$('#fm');$('#fmt').textContent=i?'Editar producto':'Nuevo producto';['k','n','u','c','m','l','cad'].forEach(k=>f.elements[k].value=i?.[k]??'');f.elements.k.readOnly=!!i;$('#dm').showModal()}
+const fotoUrl=i=>claude.own&&i&&i.f?'api/fotos/'+encodeURIComponent(i.k)+'?v='+i.f:'';
+let fotoNew;// undefined = sin cambio, null = quitar, Blob = nueva
+function showFoto(src){const im=$('#fotoimg');im.hidden=!src;if(src)im.src=src;$('#fotodel').hidden=!src;$('#fotosub').textContent=src?(fotoNew?'Foto nueva, se guarda al darle Guardar':'Foto actual'):(fotoNew===null?'Se quitará la foto al guardar':'Sin foto')}
+function shrink(file){return new Promise((ok,ko)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const m=800,sc=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?ok(b):ko(new Error('no se pudo procesar la foto')),'image/jpeg',0.8)};im.onerror=()=>ko(new Error('ese archivo no es una imagen'));im.src=u})}
+$('#fotoin').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{fotoNew=await shrink(file);showFoto(URL.createObjectURL(fotoNew))}catch(x){note(x.message)}};
+$('#fotodel').onclick=()=>{fotoNew=null;showFoto('')};
+async function saveFoto(k){if(fotoNew===undefined||!claude.own)return null;
+ const r=await fetch('api/fotos/'+encodeURIComponent(k),fotoNew?{method:'PUT',headers:{'Content-Type':'image/jpeg'},body:fotoNew}:{method:'DELETE'});if(!r.ok)throw new Error('no se pudo guardar la foto ('+r.status+')');return fotoNew?Date.now():''}
+$('#list').addEventListener('click',e=>{const t=e.target.closest('[data-zoom]');if(!t)return;const i=inv?.items?.[t.dataset.zoom];if(i)openMv({k:t.dataset.zoom,...i})});
+function openEd(i){cur=i;const f=$('#fm');$('#fmt').textContent=i?'Editar producto':'Nuevo producto';['k','n','u','c','m','l','cad'].forEach(k=>f.elements[k].value=i?.[k]??'');f.elements.k.readOnly=!!i;fotoNew=undefined;$('#fotobox').hidden=!claude.own;showFoto(i&&fotoUrl(i));$('#dm').showModal()}
 $('#add').onclick=()=>{if(inv)openEd(null)};
 $('#fm').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,k=f.elements.k.value.trim().toUpperCase();
  if(!cur&&inv.items[k]){f.elements.k.setCustomValidity('Esa clave ya existe');f.reportValidity();f.elements.k.setCustomValidity('');return}
  const o={n:f.elements.n.value.trim(),u:f.elements.u.value.trim().toUpperCase(),c:+f.elements.c.value||0,m:+f.elements.m.value||0,l:f.elements.l.value.trim(),cad:f.elements.cad.value};
  if(!cur)o.s={[alm||almList()[0]||'TEP']:0};
- try{await ref().update({items:{[k]:o}});$('#dm').close()}catch(x){note('No se pudo guardar: '+x.message)}});
+ try{const fv=await saveFoto(k);if(fv!==null)o.f=fv;await ref().update({items:{[k]:o}});$('#dm').close()}catch(x){note('No se pudo guardar: '+x.message)}});
 const frac=u=>/^(LITRO|KILO|MILILITRO|METRO|GRAMO)/.test(String(u||'').toUpperCase().trim());
 function openMv(i){cur=i;const f=$('#fv'),al=almList(),opts=al.map(a=>`<option>${esc(a)}</option>`).join('');f.reset();{const q=f.elements.cant,fr=frac(i.u);q.min=fr?'0':'1';q.step=fr?'any':'1';q.inputMode=fr?'decimal':'numeric';q.title=fr?'Puedes usar decimales, por ejemplo 0.5':'Solo números enteros'}f.elements.a.innerHTML=opts;f.elements.b.innerHTML=opts;f.elements.a.value=alm||Object.keys(i.s||{}).find(a=>+i.s[a]>0)||al[0];f.elements.b.value=al.find(a=>a!=f.elements.a.value)||'';
- f.elements.fecha.value=ymd(today());$('#fvt').textContent=i.n;$('#fverr').textContent='';mvUi();$('#dv').showModal()}
+ f.elements.fecha.value=ymd(today());$('#fvt').textContent=i.n;{const u=fotoUrl(i),im=$('#fvfoto');im.hidden=!u;if(u)im.src=u}$('#fverr').textContent='';mvUi();$('#dv').showModal()}
 function mvUi(){const f=$('#fv'),t=f.elements.tipo.value;$('#lb').hidden=t!='traspaso';$('#la').firstChild.textContent=t=='traspaso'?'Desde almacén':'Almacén';
  const s=cur.s||{};$('#fvs').textContent='Existencia en '+f.elements.a.value+': '+num(s[f.elements.a.value])+' '+(cur.u||'')}
 $('#fv').addEventListener('change',mvUi);
